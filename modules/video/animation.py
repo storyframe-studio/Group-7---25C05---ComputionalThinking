@@ -13,6 +13,8 @@ scene. Time is a fraction u in [0, 1] of the scene length, so the same movement 
             walking, lip-sync, ~13 actions). RIG = "cutout": the older figure of four rigid sprites (body, head,
             two arms that turn about the shoulders); kept for comparison and as a fallback
   Props     what the character talks about: cause -> effect, bars, steps, chart, light bulb, bubble
+  Camera    after the layers are composited, `camera.CameraPlan` films the stage (push-in / pull-out / pan /
+            shake at impacts); the header and the subtitle band never move (modules/video/camera.py)
 
 What the character does and which prop is drawn comes from `motion_planner.plan_motion`.
 No text is drawn inside an animation scene (the narration is shown by the subtitles), so there is
@@ -199,13 +201,14 @@ def _bob(y0: float, e: float) -> Track:
 
 
 def character_layers(stage: Stage, pose: str, *, rig: Optional[str] = None, role: str = "body",
-                     narration: str = "", audio_s: Optional[float] = None, script=None, directions=None, clips=None) -> list[Layer]:
+                     narration: str = "", audio_s: Optional[float] = None, script=None, directions=None, clips=None,
+                     mood: Optional[str] = None, hat: str = "none") -> list[Layer]:
     """The figure of a scene. rig None = RIG. The jointed figure walks in, acts out `pose` (or `script`, a list of
     stickman.Beat) and moves its mouth with `narration`; the cut-out figure ignores role / narration / script."""
     if (rig or RIG) == "jointed":
         from modules.video.stickman import stickman_layer
         return [stickman_layer(stage, pose, role=role, narration=narration, audio_s=audio_s, script=script,
-                               directions=directions, clips=clips)]
+                               directions=directions, clips=clips, mood=mood, hat=hat)]
     if (rig or RIG) != "cutout":
         raise ValueError(f"unknown rig {rig!r}")
     s, e, fx, gy = stage.s, stage.energy, stage.fx, stage.gy
@@ -402,6 +405,7 @@ class AnimatedScene:
     min_font_used: int = 0
     warnings: list[str] = field(default_factory=list)
     overflow: bool = False
+    camera: Optional[object] = None                   # camera.CameraPlan; None = static wide shot (as before)
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> "LayerRenderer":
         for layer in self.layers:                      # the jointed figure moves its mouth with the real audio length
@@ -416,6 +420,10 @@ class LayerRenderer:
     def __init__(self, scene: AnimatedScene, duration_s: float, st: Style = Style()):
         self.scene, self.dur, self.st = scene, max(float(duration_s), 1e-6), st
         self._cache: dict[tuple, Image.Image] = {}
+        from modules.video import camera as cam
+        plan = getattr(scene, "camera", None)
+        self.camera = cam.with_impacts(plan, cam.collect_impacts(scene.layers, self.dur)) if plan is not None else None
+        self.region = cam.stage_region(st.size, st.header_h, st.sub_h)
 
     def _variant(self, i: int, layer: Layer, rot: float, sc: float, sy: float, a: float) -> Image.Image:
         key = (i, round(rot * 2) / 2, round(sc, 2), round(sy, 2), round(a, 2))
@@ -448,6 +456,8 @@ class LayerRenderer:
                 continue
             spr = self._variant(i, layer, layer.rot(u), sc, sy, min(1.0, a))
             img.paste(spr, (int(round(layer.x(u) - spr.width / 2)), int(round(layer.y(u) - spr.height / 2))), spr)
+        if self.camera is not None:                    # film the stage; header and subtitle band stay fixed
+            img = self.camera.apply(img, u * self.dur, self.dur, self.region)
         return np.asarray(img)
 
 
@@ -469,8 +479,10 @@ def compose_animation_scene(scene: Scene, claim_text: str, st: Style = Style(), 
     layers = character_layers(stage, plan.pose, role=plan.role, narration=scene.narration,
                               directions=directions, clips=clips) + PROP_BUILDERS[plan.prop](stage)
     layers.sort(key=lambda l: l.z)
+    from modules.video.camera import plan_camera
+    camera = plan_camera(index, plan.role, plan.energy, stage.fx, stage.cx, GROUND_Y, pose=plan.pose)
     return AnimatedScene(scene_id=scene.scene_id, plan=plan, base=base, layers=layers, claim_text=claim_text,
-                         layout=f"cutout:{plan.prop}", requested_layout=scene.layout)
+                         layout=f"cutout:{plan.prop}", requested_layout=scene.layout, camera=camera)
 
 
 def check_animation(cs: AnimatedScene, st: Style = Style(), samples: int = 6) -> list[str]:

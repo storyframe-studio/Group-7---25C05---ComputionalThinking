@@ -175,6 +175,7 @@ def test_animated_scene_has_no_drawn_text_and_names_its_layout():
 def test_hidden_layer_is_not_drawn():
     cs = compose_animation_scene(scene(), "claim", ST, 2, 6)
     cs.layers = [Layer("ghost", cs.layers[0].sprite, hold(640), hold(300), alpha=hold(0.0))]
+    cs.camera = None                                   # compare against the unfilmed backdrop (camera: test_camera.py)
     assert np.array_equal(cs.make_renderer(5.0, 5.0, 2, ST).frame(2.0), np.asarray(cs.base))
 
 

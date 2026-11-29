@@ -17,12 +17,18 @@ move and each arm is one stiff piece. This module draws a figure with real joint
   lip-sync   the mouth opens and closes once per syllable while a word is spoken (word times from
              visual_engine.sync, the same timing the objects use) and stays closed in the pauses.
   blink      every 2.6-4.4 s (deterministic: the same scene gives the same frames).
+  v2         faces: + angry, smirk (half smile), laugh (big laugh), sweat (worried with a sliding sweat drop);
+             actions: + laugh, angry, nervous, smug; `mood` = the face used where an action has no face of its own;
+             `hat` = a hat for the figure's role (HATS, `hat_for(domain)`);
+             secondary motion added on top of every action (`secondary`): a wind-up (anticipation) just before a big
+             gesture, a damped settle when the figure stops walking, slow breathing while it stands;
+             `impacts(dur)` tells the camera when to shake (landing a jump, surprise, cheer, idea, stomp).
 
 `StickmanLayer` is a `Layer` with a `paint(img, u, t, dur)` method; `LayerRenderer` calls it instead of pasting a
 sprite. Everything is drawn by code with Pillow: no network, no GPU, no AI picture.
 
 ASSUMPTIONS (our own choices, not measured): proportions, stride length, syllable count by vowel groups,
-blend time, blink interval.
+blend time, blink interval, wind-up / settle sizes and times, hat shapes and the domain -> hat table.
 """
 from __future__ import annotations
 
@@ -47,7 +53,19 @@ WALK_IN_PX = 260.0                      # the figure walks in from this far off 
 WALK_SPEED = 210.0                      # px per second while walking in (1.24 s for WALK_IN_PX)
 STRIDE_PX = 4 * (THIGH + SHIN) * math.sin(math.radians(26))   # ground covered by one full walk cycle (two steps)
 
-EXPRESSIONS = ("neutral", "happy", "think", "worried", "surprised")
+EXPRESSIONS = ("neutral", "happy", "think", "worried", "surprised", "angry", "smirk", "laugh", "sweat")
+ANTIC_S = 0.22                          # wind-up before a big gesture
+SETTLE_S = 0.6                          # damped settle after the figure stops walking
+SWEAT = (120, 190, 250)
+HATS = ("none", "cap", "top_hat", "helmet", "nightcap", "explorer", "rain_hat", "headset", "hard_hat")
+HAT_BY_DOMAIN = {"space": "helmet", "economy": "top_hat", "nature": "explorer", "sleep": "nightcap",
+                 "weather": "rain_hat", "tech": "headset", "generic": "none"}
+HAT_ROOM = 40.0                         # extra canvas above the head for a hat
+
+
+def hat_for(domain: str) -> str:
+    """The hat of the presenter for a topic domain (visual_engine.topic): fixed lookup, 'none' when unknown."""
+    return HAT_BY_DOMAIN.get(domain, "none")
 
 
 # ------------------------------------------------------------------ pose
@@ -225,11 +243,109 @@ def act_nod(t, dur, e, c):
     return Pose(expr="happy", head=-8 - _osc(t, 1.8, 9.0 * e), sh_f=12, el_f=18, sh_b=-12, el_b=-18)
 
 
+def act_laugh(t, dur, e, c):
+    """Big laugh: head thrown back, one hand on the belly, the whole body shakes."""
+    up = smooth(min(1.0, t / 0.25))
+    shake = _osc(t, 5.5, 2.5 * e) * up
+    return Pose(expr="laugh", look=0.4, lean=-6 * up + shake * 0.6, head=-12 * up + _osc(t, 2.8, 4.0) * up,
+                sh_f=10 + 30 * up, el_f=8 + 25 * up, sh_b=-10 + 26 * up, el_b=-8 + 98 * up,
+                kn_f=6 * up, kn_b=6 * up, dy=shake)
+
+
+def act_angry(t, dur, e, c):
+    """Angry: hands on the hips, leaning in, one stomp at the start (an impact for the camera)."""
+    up = smooth(min(1.0, t / 0.25))
+    stomp = max(0.0, math.sin(math.pi * min(1.0, t / 0.35))) if t < 0.35 else 0.0
+    return Pose(expr="angry", lean=8 * up, head=6 * up, sh_f=10 + 30 * up, el_f=8 - 88 * up,
+                sh_b=-10 - 30 * up, el_b=-8 + 88 * up, hip_f=11 + 26 * stomp, kn_f=40 * stomp,
+                dx=_osc(t, 9.0, 1.2 * e) * up * (t > 0.35))
+
+
+def act_nervous(t, dur, e, c):
+    """Nervous: scratches the back of the head, sweating, small sway."""
+    up = smooth(min(1.0, t / 0.35))
+    return Pose(expr="sweat", look=-0.3, lean=-2 * up + _osc(t, 0.6, 1.5), head=8 * up,     # back arm: behind the head
+                sh_b=-10 - 135 * up, el_b=-8 - (80 + _osc(t, 4.0, 14.0 * e)) * up, sh_f=10 + 8 * up, el_f=8 + 14 * up,
+                dy=_osc(t, 0.6, 1.0))
+
+
+def act_smug(t, dur, e, c):
+    """Smug / confident: arms crossed, chin up, a half smile."""
+    up = smooth(min(1.0, t / 0.35))
+    return Pose(expr="smirk", lean=-3 * up, head=-6 * up + _osc(t, 0.3, 1.5), sh_f=10 + 4 * up, el_f=8 - 110 * up,
+                sh_b=-10 - 2 * up, el_b=-8 + 112 * up, dy=_osc(t, 0.4, 0.8))     # forearms cross in front of the chest
+
+
 ACTIONS: dict[str, Callable[[float, float, float, Ctx], Pose]] = {
     "idle": act_idle, "talk": act_talk, "walk": act_walk, "run": act_run, "wave": act_wave, "point": act_point,
     "think": act_think, "idea": act_idea, "shrug": act_shrug, "cheer": act_cheer, "jump": act_jump,
     "surprised": act_surprised, "nod": act_nod,
+    "laugh": act_laugh, "angry": act_angry, "nervous": act_nervous, "smug": act_smug,
 }
+ANTICIPATE = frozenset({"wave", "point", "idea", "cheer", "angry", "jump"})   # big gestures get a wind-up
+
+
+# ------------------------------------------------------------------ secondary motion (added on top of an action)
+def _bump(f: float) -> float:
+    """0 -> 1 -> 0 over f in [0, 1]."""
+    return math.sin(math.pi * min(1.0, max(0.0, f)))
+
+
+def secondary(beats: Sequence["Beat"], t: float, energy: float = 1.0, seed: int = 0) -> dict:
+    """Additive joint offsets at time t (degrees / px), so every action feels less mechanical:
+
+      wind-up   ANTIC_S before a big gesture the front arm pulls back, the knees dip, the body leans away
+      settle    after a walk / run ends: the body overshoots forward and springs back (damped), knees give
+      breathe   while standing: a slow rise and fall of the whole body
+    """
+    d = {"lean": 0.0, "head": 0.0, "sh_f": 0.0, "el_f": 0.0, "kn_f": 0.0, "kn_b": 0.0, "dy": 0.0}
+    moving_now = False
+    for i, b in enumerate(beats):
+        if b.t0 <= t < b.t1 and b.action in MOVING:
+            moving_now = True
+        if b.action in ANTICIPATE and i > 0 and b.t0 - ANTIC_S <= t < b.t0 + 0.08 and b.t0 >= ANTIC_S:
+            w = _bump((t - (b.t0 - ANTIC_S)) / (ANTIC_S + 0.08)) * min(1.4, energy)
+            d["sh_f"] -= 16 * w
+            d["el_f"] += 10 * w
+            d["lean"] -= 3 * w
+            d["head"] += 3 * w
+            d["kn_f"] += 12 * w
+            d["kn_b"] += 12 * w
+        if b.action in MOVING and (i + 1 >= len(beats) or beats[i + 1].action not in MOVING) and b.t1 <= t < b.t1 + SETTLE_S:
+            k = t - b.t1
+            damp = math.exp(-k / 0.16) * math.cos(2 * math.pi * 2.2 * k)
+            d["lean"] += 7 * damp
+            d["head"] -= 3 * damp
+            d["kn_f"] += 10 * max(0.0, damp)
+            d["kn_b"] += 10 * max(0.0, damp)
+    if not moving_now:
+        d["dy"] += 1.0 * math.sin(2 * math.pi * 0.28 * t + (seed % 10) * 0.6)
+    return d
+
+
+def add_offsets(p: Pose, d: dict) -> Pose:
+    """p + d (knees never bend backwards)."""
+    vals = {n: getattr(p, n) + d.get(n, 0.0) for n in d}
+    vals["kn_f"] = max(0.0, vals.get("kn_f", p.kn_f))
+    vals["kn_b"] = max(0.0, vals.get("kn_b", p.kn_b))
+    return replace(p, **vals)
+
+
+IMPACT_AT = {"surprised": 0.1, "cheer": 0.3, "idea": 0.22, "angry": 0.35}
+
+
+def impact_times(beats: Sequence["Beat"], dur: float) -> list[float]:
+    """Moments that hit hard enough to shake the camera: landing each jump, surprise, cheer, idea, a stomp."""
+    out = []
+    for b in beats:
+        if b.action == "jump":
+            k = 0
+            while b.t0 + 1.1 * k + 0.88 < min(b.t1, dur):
+                out.append(b.t0 + 1.1 * k + 0.88)
+                k += 1
+        elif b.action in IMPACT_AT and b.t0 + IMPACT_AT[b.action] < min(b.t1, dur):
+            out.append(b.t0 + IMPACT_AT[b.action])
+    return out
 MOVING = frozenset({"walk", "run"})                          # actions that carry the figure along the ground
 
 
@@ -386,7 +502,13 @@ class StickmanLayer(Layer):
     clips: Optional[dict] = None                     # action -> mocap.MocapClip: a beat of that action plays the clip (modules/video/mocap.py)
     seed: int = 0
     color: tuple = INK
+    mood: Optional[str] = None                       # face where the action has none of its own ("neutral"); None = neutral
+    hat: str = "none"                                # one of HATS
     _cache: dict = field(default_factory=dict, repr=False)
+
+    def impacts(self, dur: float) -> list[float]:
+        """Seconds at which the camera may shake (modules/video/camera.py)."""
+        return impact_times(self.beats(dur), dur)
 
     # ---- timing
     def beats(self, dur: float) -> list[Beat]:
@@ -449,6 +571,9 @@ class StickmanLayer(Layer):
             p = beats[i - 1]
             prev = self._act(p, t - p.t0, st, ctx)
             cur = blend(prev, cur, smooth((t - b.t0) / BLEND_S))
+        cur = add_offsets(cur, secondary(beats, t, st.energy, self.seed))
+        if self.mood and cur.expr == "neutral":
+            cur = replace(cur, expr=self.mood)
         return cur, x
 
     # ---- drawing
@@ -461,7 +586,7 @@ class StickmanLayer(Layer):
         gy = self.y(u) if self.y is not None else st.gy
         j = joints(pose, x, gy, st.s)
         pts = list(j.values())
-        m = HEAD_R + LINE_W + 4
+        m = HEAD_R + LINE_W + 4 + (HAT_ROOM if self.hat != "none" else 0.0)
         x0, y0 = int(min(p[0] for p in pts) - m), int(min(p[1] for p in pts) - m)
         x1, y1 = int(max(p[0] for p in pts) + m), int(max(p[1] for p in pts) + m)
         w, h = x1 - x0, y1 - y0
@@ -509,23 +634,46 @@ class StickmanLayer(Layer):
 
         ink, ex = self.color, pose.expr
         ey = -4 - 3 * pose.look
-        if blinking(t, self.seed) and ex != "surprised":
+        if ex == "laugh":                                     # eyes squeezed shut: two ^ shapes
+            for sx in (-9, 9):
+                d.line([at(sx - 4, ey + 1.5), at(sx, ey - 2.5), at(sx + 4, ey + 1.5)], fill=ink, width=int(3 * k),
+                       joint="curve")
+        elif blinking(t, self.seed) and ex != "surprised":
             for sx in (-9, 9):
                 d.line([at(sx - 4, ey), at(sx + 4, ey)], fill=ink, width=int(3 * k))
         else:
-            er = (4.6 if ex == "surprised" else 3.4) * k
+            er = (4.6 if ex == "surprised" else 3.0 if ex == "angry" else 3.4) * k
             for sx in (-9, 9):
                 ec = at(sx, ey)
                 d.ellipse((ec[0] - er, ec[1] - er, ec[0] + er, ec[1] + er), fill=ink)
+            if ex == "smirk":                                 # half-closed lids: a confident look
+                for sx in (-9, 9):
+                    d.line([at(sx - 4.5, ey - 1.5), at(sx + 4.5, ey - 1.5)], fill=ink, width=int(2.6 * k))
         brows = {"worried": ((-13, -13, -5, -15), (5, -15, 13, -13)),
+                 "sweat": ((-13, -13, -5, -15), (5, -15, 13, -13)),
                  "think": ((-13, -14, -5, -14), (5, -18, 13, -16)),
-                 "surprised": ((-13, -18, -5, -19), (5, -19, 13, -18))}.get(ex)
+                 "surprised": ((-13, -18, -5, -19), (5, -19, 13, -18)),
+                 "angry": ((-14, -16, -4, -11), (4, -11, 14, -16)),
+                 "smirk": ((-13, -13, -5, -13), (5, -17, 13, -15))}.get(ex)
         if brows:
             for bx0, by0, bx1, by1 in brows:
-                d.line([at(bx0, by0), at(bx1, by1)], fill=ink, width=int(3 * k))
+                d.line([at(bx0, by0), at(bx1, by1)], fill=ink, width=int((3.6 if ex == "angry" else 3) * k))
+        if ex == "sweat":                                     # a drop that slides down the side of the head, again and again
+            f = (t * 0.7 + (self.seed % 5) * 0.13) % 1.0
+            cx_, cy_ = 15.0 * s, -20.0 + 12.0 * f                # on the forehead, on the side the face turns to
+            drop = [at(cx_, cy_ - 10)] + [at(cx_ + 5.5 * math.sin(a), cy_ + 2 + 5.5 * math.cos(a))
+                                          for a in [-math.pi / 2 + math.pi * i / 8 for i in range(9)]]
+            d.polygon(drop, fill=SWEAT, outline=ink, width=max(1, int(1.8 * k)))
         o = mouth_open(self.spans(dur), t)
         if ex == "surprised":
             o = max(o, 0.8)
+        if ex == "laugh":                                     # wide open "D" mouth, wobbling with the laugh
+            g = 0.75 + 0.25 * abs(math.sin(2 * math.pi * 2.8 * t)) + 0.2 * o
+            pts = [at(-9, 6)] + [at(9 * math.cos(a), 6 + 9 * g * math.sin(a)) for a in [math.pi * i / 10 for i in range(11)]]
+            d.polygon(pts[::-1], fill=ink)
+            o = 0.0
+            self._hat(d, c, pose, k)
+            return
         if o > 0.08:                                          # open mouth: dark oval, taller when wider open
             mh, mw = 2.0 + 8.0 * o, 6.5 + 2.0 * o
             p0, p1 = at(-mw, 10 - mh / 2), at(mw, 10 + mh / 2)
@@ -535,21 +683,95 @@ class StickmanLayer(Layer):
             depth = 7 if ex == "happy" else 4
             pts = [at(-8 + 16 * i / 8, 8 + depth * math.sin(math.pi * i / 8)) for i in range(9)]
             d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
-        elif ex == "worried":
+        elif ex in ("worried", "sweat"):
             pts = [at(-7 + 14 * i / 8, 12 - 3 * math.sin(math.pi * i / 8)) for i in range(9)]
+            d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
+        elif ex == "angry":                                   # a tight frown
+            pts = [at(-7 + 14 * i / 8, 13 - 4.5 * math.sin(math.pi * i / 8)) for i in range(9)]
+            d.line(pts, fill=ink, width=int(3.6 * k), joint="curve")
+        elif ex == "smirk":                                   # half smile: flat on one side, up on the facing side
+            pts = [at(-6 + 14 * i / 8, 10 - 5 * (i / 8) ** 2) for i in range(9)]
             d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
         else:                                                 # think: a short flat line to one side
             d.line([at(-3, 11), at(7, 10)], fill=ink, width=int(3.2 * k))
+        self._hat(d, c, pose, k)
+
+    def _hat(self, d: ImageDraw.ImageDraw, c, pose: Pose, k: float) -> None:
+        """The hat of the figure's role, turned with the head (1x units, head centre = 0, y up is negative)."""
+        if self.hat == "none":
+            return
+        if self.hat not in HATS:
+            raise ValueError(f"unknown hat {self.hat!r}; known: {', '.join(HATS)}")
+        s = self.stage.s
+        tilt = math.radians(-s * (pose.lean + pose.head))
+        ink = self.color
+        acc = self.stage.accent if self.stage is not None else (230, 90, 80)
+        lw = max(1, int(4 * k))
+
+        def at(px, py):
+            px *= s                                           # +px = towards the facing side
+            return (c[0] + (px * math.cos(tilt) - py * math.sin(tilt)) * k,
+                    c[1] + (px * math.sin(tilt) + py * math.cos(tilt)) * k)
+
+        def dome(y0, rx, ry, n=14):
+            return [at(-rx * math.cos(math.pi * i / n), y0 - ry * math.sin(math.pi * i / n)) for i in range(n + 1)]
+
+        hat = self.hat
+        if hat == "cap":
+            d.polygon(dome(-14, 31, 22), fill=acc, outline=ink, width=lw)
+            d.line([at(18, -14), at(46, -11)], fill=ink, width=int(7 * k))
+        elif hat == "hard_hat":
+            d.polygon(dome(-14, 32, 24), fill=(250, 200, 60), outline=ink, width=lw)
+            d.line([at(-40, -14), at(40, -14)], fill=ink, width=int(6 * k))
+            d.line([at(0, -38), at(0, -16)], fill=ink, width=int(3 * k))
+        elif hat == "top_hat":
+            d.polygon([at(-17, -26), at(-19, -70), at(19, -70), at(17, -26)], fill=ink)
+            d.polygon([at(-18, -34), at(-18, -42), at(18, -42), at(18, -34)], fill=acc)
+            d.line([at(-34, -26), at(34, -26)], fill=ink, width=int(6 * k))
+        elif hat == "explorer":
+            khaki = (205, 175, 115)
+            d.polygon(dome(-18, 26, 22), fill=khaki, outline=ink, width=lw)
+            d.line([at(-44, -16), at(44, -16)], fill=ink, width=int(6 * k))
+            d.line([at(-25, -22), at(25, -22)], fill=(120, 90, 50), width=int(4 * k))
+        elif hat == "rain_hat":
+            yel = (250, 205, 60)
+            d.polygon(dome(-16, 29, 22) + [at(42, -6), at(-44, -2)], fill=yel, outline=ink, width=lw)
+        elif hat == "nightcap":
+            pts = [at(-29, -16), at(-10, -48), at(-46, -40), at(-28, -50), at(4, -50), at(28, -18)]
+            d.polygon(pts, fill=acc, outline=ink, width=lw)
+            d.line([at(-31, -16), at(30, -18)], fill=(255, 255, 255), width=int(8 * k))
+            p = at(-46, -40)
+            r = 7 * k
+            d.ellipse((p[0] - r, p[1] - r, p[0] + r, p[1] + r), fill=(255, 255, 255), outline=ink, width=lw)
+        elif hat == "helmet":                                 # astronaut: a glass bubble around the head
+            p0, r = c, (HEAD_R + 11) * k
+            d.ellipse((p0[0] - r, p0[1] - r, p0[0] + r, p0[1] + r), outline=(200, 210, 225), width=int(5 * k))
+            d.ellipse((p0[0] - r, p0[1] - r, p0[0] + r, p0[1] + r), outline=ink, width=max(1, int(2.2 * k)))
+            d.arc((p0[0] - r * 0.75, p0[1] - r * 0.75, p0[0] + r * 0.75, p0[1] + r * 0.75), 200, 250,
+                  fill=(255, 255, 255), width=int(4 * k))
+        elif hat == "headset":
+            pts = [at(-31 * math.cos(math.pi * i / 12), -2 - 33 * math.sin(math.pi * i / 12)) for i in range(13)]
+            d.line(pts, fill=ink, width=int(5 * k), joint="curve")
+            for sx in (-31, 31):
+                p = at(sx, 0)
+                r = 7 * k
+                d.ellipse((p[0] - r, p[1] - r, p[0] + r, p[1] + r), fill=acc, outline=ink, width=lw)
+            d.line([at(31, 4), at(26, 16), at(14, 18)], fill=ink, width=int(3 * k), joint="curve")
 
 
 def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: str = "",
                    audio_s: Optional[float] = None, script: Optional[Sequence[Beat]] = None, seed: int = 0,
-                   z: int = 3, directions: Optional[Sequence[tuple]] = None, clips: Optional[dict] = None) -> StickmanLayer:
+                   z: int = 3, directions: Optional[Sequence[tuple]] = None, clips: Optional[dict] = None,
+                   mood: Optional[str] = None, hat: str = "none") -> StickmanLayer:
     """One jointed figure standing at stage.fx on stage.gy, facing stage.s."""
     if script is None and pose not in MAIN_ACTION:
         raise ValueError(f"unknown pose {pose!r}")
+    if mood is not None and mood not in EXPRESSIONS:
+        raise ValueError(f"unknown mood {mood!r}; known: {', '.join(EXPRESSIONS)}")
+    if hat not in HATS:
+        raise ValueError(f"unknown hat {hat!r}; known: {', '.join(HATS)}")
     blank = Image.new("RGBA", (2, 2), (0, 0, 0, 0))
     return StickmanLayer(name="stickman", sprite=blank, x=hold(stage.fx), y=hold(stage.gy), z=z, stage=stage,
                          pose_name=pose, role=role, narration=narration, audio_s=audio_s,
                          script=list(script) if script else None, directions=list(directions) if directions else None, clips=clips,
-                         seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
+                         mood=mood, hat=hat, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)

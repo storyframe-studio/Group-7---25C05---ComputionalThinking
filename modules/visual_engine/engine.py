@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 
 from core.models import Scene
 from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRenderer, Stage, character_layers)
+from modules.video.stickman import hat_for
 from modules.video.composer import Style
 from modules.video.motion_planner import MotionPlan, plan_motion
 from modules.visual_engine import sync
@@ -178,7 +179,8 @@ class TopicScene:
             stage = Stage(fx=st.size[0] - 300 if self.mirror else 300, cx=(x0 + x1) / 2, s=s, gy=GROUND_Y,
                           accent=self.accent, accent2=self.accent2, energy=self.plan.energy)
             layers += character_layers(stage, self.plan.pose, role=self.plan.role, narration=self.narration,
-                                       audio_s=min(audio_s, duration_s), directions=self.directions, clips=self.clips)
+                                       audio_s=min(audio_s, duration_s), directions=self.directions, clips=self.clips,
+                                       hat=hat_for(self.domain))
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
         return layers
@@ -186,7 +188,16 @@ class TopicScene:
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> LayerRenderer:
         layers = self.build_layers(duration_s, audio_s, st)
         return LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
-                                           claim_text=self.claim_text, layout=self.layout), duration_s, st)
+                                           claim_text=self.claim_text, layout=self.layout, camera=self.camera_plan(index, st)),
+                             duration_s, st)
+
+    def camera_plan(self, index: int, st: Style):
+        """The shot of this scene (modules/video/camera.py): towards the figure and the objects of this scene."""
+        from modules.video.camera import plan_camera
+        x0, x1 = self.region(st)
+        fx = st.size[0] - 300 if self.mirror else 300
+        return plan_camera(index, self.plan.role, self.plan.energy, fx, (x0 + x1) / 2, GROUND_Y,
+                           pose=self.plan.pose, actor=self.actor)
 
 
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
