@@ -23,6 +23,12 @@ move and each arm is one stiff piece. This module draws a figure with real joint
              secondary motion added on top of every action (`secondary`): a wind-up (anticipation) just before a big
              gesture, a damped settle when the figure stops walking, slow breathing while it stands;
              `impacts(dur)` tells the camera when to shake (landing a jump, surprise, cheer, idea, stomp).
+  v3         calmer and more expressive: `talk` no longer waves on a sine wave; it changes hand shape (GESTURES) on
+             the ACCENTS of the narration (`accent_times`: phrase starts, long words) and HOLDS it, with a small
+             down-beat, nod and eyebrow lift on the stressed word (`emphasis`). Held actions (point, surprised,
+             shrug, angry, idle...) reach their pose and stay still instead of trembling. Faces: eyebrows on every
+             expression (they lift with `Pose.brow`), eyes that look at the prop (`Pose.gaze`) or drift in small
+             held jumps (`eye_drift`), mouths shaped by the expression while talking; new action + face `sad`.
 
 `StickmanLayer` is a `Layer` with a `paint(img, u, t, dur)` method; `LayerRenderer` calls it instead of pasting a
 sprite. Everything is drawn by code with Pillow: no network, no GPU, no AI picture.
@@ -53,7 +59,7 @@ WALK_IN_PX = 260.0                      # the figure walks in from this far off 
 WALK_SPEED = 210.0                      # px per second while walking in (1.24 s for WALK_IN_PX)
 STRIDE_PX = 4 * (THIGH + SHIN) * math.sin(math.radians(26))   # ground covered by one full walk cycle (two steps)
 
-EXPRESSIONS = ("neutral", "happy", "think", "worried", "surprised", "angry", "smirk", "laugh", "sweat")
+EXPRESSIONS = ("neutral", "happy", "think", "worried", "surprised", "angry", "smirk", "laugh", "sweat", "sad")
 ANTIC_S = 0.22                          # wind-up before a big gesture
 SETTLE_S = 0.6                          # damped settle after the figure stops walking
 SWEAT = (120, 190, 250)
@@ -85,6 +91,8 @@ class Pose:
     dy: float = 0.0
     expr: str = "neutral"
     look: float = 0.0                   # eyes: -1 look down .. +1 look up
+    gaze: float = 0.0                   # eyes: -1 look back .. +1 look towards the facing side (at the prop)
+    brow: float = 0.0                   # eyebrows: + raised (emphasis, interest), - lowered
 
 
 _NUMERIC = tuple(f.name for f in fields(Pose) if f.name != "expr")
@@ -133,28 +141,77 @@ def joints(pose: Pose, x: float, gy: float, s: int) -> dict[str, tuple[float, fl
 # ------------------------------------------------------------------ actions
 @dataclass(frozen=True)
 class Ctx:
-    """What an action may need besides time: the walk phase (radians), and lip-sync / talk beats."""
+    """What an action may need besides time: the walk phase (radians), and lip-sync / talk beats.
+
+    gesture / since / emph come from the ACCENTS of the narration (`accent_times`): gesture = index of the current
+    accent (-1 before the first one), since = seconds since that accent's gesture began, emph = 0..1 pulse right on
+    the stressed word. They let `talk` change its hand shape on the words instead of waving on a sine wave."""
     phase: float = 0.0
     talking: float = 0.0                # 0..1, how much the narrator is speaking right now
+    gesture: int = -1
+    since: float = 99.0
+    emph: float = 0.0
+    seed: int = 0
 
 
 def _osc(t: float, hz: float, amp: float, off: float = 0.0) -> float:
     return amp * math.sin(2 * math.pi * hz * t + off)
 
 
+def _bump(f: float) -> float:
+    """0 -> 1 -> 0 over f in [0, 1]."""
+    return math.sin(math.pi * min(1.0, max(0.0, f)))
+
+
+def _ease_in(t: float, s: float) -> float:
+    """0 -> 1 over s seconds (smooth), then holds 1."""
+    return smooth(min(1.0, max(0.0, t / s)))
+
+
+REST = dict(sh_f=9.0, el_f=12.0, sh_b=-9.0, el_b=-12.0)    # arms hanging relaxed, elbows a little bent
+
+
 def act_idle(t, dur, e, c):
-    return Pose(lean=_osc(t, 0.25, 1.2), head=_osc(t, 0.18, 2.0, 1.0), sh_f=10 + _osc(t, 0.25, 2.0),
-                sh_b=-10 - _osc(t, 0.25, 2.0), dy=_osc(t, 0.5, 1.2))
+    """Standing still: a slow weight shift from leg to leg and a calm head. No arm movement of its own."""
+    w = math.sin(2 * math.pi * 0.09 * t + 0.8)
+    return Pose(lean=0.8 * w, head=1.5 * math.sin(2 * math.pi * 0.07 * t), hip_f=11 + 2.5 * w, hip_b=-11 + 2.5 * w,
+                **REST)
+
+
+# Talk gestures: (front shoulder, front elbow, back shoulder, back elbow, lean, head). Held between two accents.
+GESTURES = {
+    "rest":  (REST["sh_f"], REST["el_f"], REST["sh_b"], REST["el_b"], 0.0, 0.0),
+    "ready": (14.0, 38.0, 2.0, 34.0, 1.0, 0.0),           # both hands loosely in front of the belly, between points
+    "open":  (34.0, 58.0, 0.0, 26.0, 3.0, -2.0),          # one palm up towards the viewer: "here is the thing"
+    "both":  (30.0, 60.0, -16.0, -34.0, 2.0, -3.0),       # both palms open a little: "all of this"
+    "chop":  (42.0, 24.0, 0.0, 26.0, 5.0, 3.0),           # forearm down-forward: a firm point
+    "count": (26.0, 98.0, 2.0, 30.0, 1.0, -4.0),          # hand raised, finger up: "first / one thing"
+    "back":  (14.0, 34.0, -20.0, -44.0, -1.0, -4.0),      # the other hand opens instead
+}
+TALK_CYCLE = ("open", "ready", "chop", "both", "ready", "count", "back", "chop")   # no two neighbours are equal
+GESTURE_IN_S = 0.32                     # a new hand shape is reached in this time, then held
+
+
+def _gesture(c: Ctx, i: int) -> tuple:
+    if i < 0:
+        return GESTURES["ready"]
+    return GESTURES[TALK_CYCLE[(c.seed + i) % len(TALK_CYCLE)]]
 
 
 def act_talk(t, dur, e, c):
-    """Explaining: alternating palm-up gestures, bigger while the narrator is speaking."""
-    k = (0.45 + 0.55 * c.talking) * e
-    g1 = max(0.0, math.sin(2 * math.pi * 0.55 * t))
-    g2 = max(0.0, math.sin(2 * math.pi * 0.55 * t + math.pi))
-    return Pose(lean=2 + _osc(t, 0.55, 2.0 * k), head=_osc(t, 1.1, 3.0 * k),
-                sh_f=18 + 30 * k * g1, el_f=20 + 55 * k * g1,
-                sh_b=-14 - 18 * k * g2, el_b=-15 - 50 * k * g2, dy=_osc(t, 1.1, 1.5 * k))
+    """Explaining: one hand shape per accent of the narration (the shape changes ON the stressed word and is then
+    held), a small down-beat of the hand and a nod on that word, eyebrows lift with the emphasis. When the narrator
+    pauses, the hands sink back to rest. No continuous waving."""
+    k = min(1.25, max(0.5, e)) * (0.25 + 0.75 * c.talking)
+    w = smooth(min(1.0, c.since / GESTURE_IN_S))
+    a, b = _gesture(c, c.gesture - 1), _gesture(c, c.gesture)
+    g = [x + (y - x) * w for x, y in zip(a, b)]
+    over = 0.06 * _bump(c.since / 0.5) if c.since < 0.5 else 0.0          # a tiny overshoot when the shape lands
+    r = GESTURES["rest"]
+    v = [rv + (gv - rv) * k * (1 + over) for rv, gv in zip(r, g)]
+    em = c.emph * min(1.0, k)
+    return Pose(lean=v[4] + 0.8 * math.sin(2 * math.pi * 0.2 * t) + 1.5 * em, head=v[5] + 4 * em,
+                sh_f=v[0] + 4 * em, el_f=v[1] - 12 * em, sh_b=v[2], el_b=v[3], brow=0.7 * em)
 
 
 def _walk_pose(phase: float, amp: float, lean: float, arm: float, elbow: float, bounce: float) -> Pose:
@@ -167,54 +224,63 @@ def _walk_pose(phase: float, amp: float, lean: float, arm: float, elbow: float, 
 
 
 def act_walk(t, dur, e, c):
-    return _walk_pose(c.phase, 26.0, 4.0, 24.0 * e, 18.0, 4.0)
+    return _walk_pose(c.phase, 24.0, 4.0, 18.0 * min(1.2, e), 16.0, 3.0)
 
 
 def act_run(t, dur, e, c):
-    return _walk_pose(c.phase, 40.0, 14.0, 50.0 * e, 85.0, 9.0)
+    return _walk_pose(c.phase, 40.0, 14.0, 46.0 * min(1.2, e), 85.0, 8.0)
 
 
 def act_wave(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.35))
-    swing = _osc(t, 1.6, 24.0 * e) * up
-    return Pose(expr="happy", lean=-2 * up, head=-6 * up + _osc(t, 0.8, 2.0),       # head tilts away from the hand
-                sh_f=10 + 108 * up, el_f=8 + (40 + swing) * up, dy=_osc(t, 0.8, 1.5))
+    """Hand up, waving from the elbow (not the whole arm); the head tilts with a warm smile."""
+    up = _ease_in(t, 0.35)
+    swing = _osc(t, 1.5, 20.0 * min(1.2, e)) * up
+    return Pose(expr="happy", lean=-2 * up, head=-6 * up, brow=0.5 * up, sh_f=10 + 108 * up, el_f=8 + (40 + swing) * up,
+                sh_b=REST["sh_b"], el_b=REST["el_b"])
 
 
 def act_point(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.3))
-    return Pose(lean=5 * up, head=-4 * up, sh_f=10 + 76 * up + _osc(t, 1.0, 3.0 * e) * up, el_f=8 - 6 * up,
-                sh_b=-10 - 6 * up, el_b=-20 * up, hip_f=11 + 4 * up, dy=_osc(t, 0.7, 1.0))
+    """Reaches out fast with a small overshoot, then holds still; the eyes follow the hand to the prop."""
+    up = _ease_in(t, 0.28)
+    over = 5.0 * _bump((t - 0.22) / 0.3)
+    return Pose(lean=5 * up, head=-4 * up, gaze=1.0 * up, brow=0.4 * up, sh_f=10 + 76 * up + over, el_f=8 - 6 * up,
+                sh_b=-10 - 6 * up, el_b=-20 * up, hip_f=11 + 4 * up)
 
 
 def act_think(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.45))
-    return Pose(expr="think", look=0.8 * up, lean=-3 * up, head=12 * up + _osc(t, 0.4, 3.0) * up,
-                sh_f=10 + 30 * up, el_f=8 + 142 * up + _osc(t, 1.5, 5.0) * up,      # hand to the chin, tapping
-                sh_b=-10 + 26 * up, el_b=-8 + 98 * up)                                # other arm across the belly
+    """Hand to the chin, head tilted, eyes up and away; a slow finger tap after a moment."""
+    up = _ease_in(t, 0.45)
+    tap = _osc(t, 0.9, 4.0) * _ease_in(t - 0.8, 0.4)
+    return Pose(expr="think", look=0.8 * up, gaze=-0.6 * up, lean=-3 * up, head=12 * up,
+                sh_f=10 + 30 * up, el_f=8 + 142 * up + tap,                       # hand to the chin
+                sh_b=-10 + 26 * up, el_b=-8 + 98 * up)                            # other arm across the belly
 
 
 def act_idea(t, dur, e, c):
-    """'Got it!': a small hop and one finger up."""
-    up = smooth(min(1.0, t / 0.25))
-    hop = max(0.0, math.sin(math.pi * min(1.0, t / 0.45))) * 14 * e
-    return Pose(expr="happy", look=0.5 * up, head=-8 * up, sh_f=10 + 112 * up, el_f=8 + 42 * up,
-                sh_b=-10 - 10 * up, dy=-hop)
+    """'Got it!': eyebrows shoot up, a small hop and one finger up, then it holds."""
+    up = _ease_in(t, 0.25)
+    hop = _bump(t / 0.45) * 14 * min(1.2, e)
+    return Pose(expr="happy", look=0.5 * up, brow=1.0 * up, head=-8 * up, sh_f=10 + 112 * up, el_f=8 + 42 * up,
+                sh_b=-10 - 10 * up, el_b=REST["el_b"], dy=-hop)
 
 
 def act_shrug(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.35))
-    bob = _osc(t, 1.4, 4.0 * e) * up
-    return Pose(expr="worried", head=14 * up, sh_f=10 + 32 * up + bob, el_f=8 + 92 * up,
-                sh_b=-10 - 32 * up - bob, el_b=-8 - 92 * up, dy=-3 * up)
+    """One shrug: palms open, shoulders pop up once and the head tilts; then the pose holds."""
+    up = _ease_in(t, 0.3)
+    pop = _bump(t / 0.55) * 4.0 * min(1.2, e)
+    return Pose(expr="worried", brow=0.8 * up, gaze=-0.3 * up, head=14 * up, sh_f=10 + 32 * up + pop, el_f=8 + 92 * up,
+                sh_b=-10 - 32 * up - pop, el_b=-8 - 92 * up, dy=-3 * up - pop)
 
 
 def act_cheer(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.3))
-    hop = abs(math.sin(math.pi * 1.6 * t)) * 16 * e * up
-    knee = (1 - abs(math.sin(math.pi * 1.6 * t))) * 20 * up
-    return Pose(expr="happy", look=0.4, head=_osc(t, 1.6, 4.0), sh_f=10 + 125 * up + _osc(t, 3.2, 8.0),
-                el_f=8 + 12 * up, sh_b=-10 - 125 * up - _osc(t, 3.2, 8.0), el_b=-8 - 12 * up,       # a V of both arms
+    """Arms up in a V, pumping with every hop (the arms move WITH the jump, not on their own)."""
+    up = _ease_in(t, 0.3)
+    hop_f = abs(math.sin(math.pi * 1.4 * t))
+    hop = hop_f * 14 * min(1.2, e) * up
+    knee = (1 - hop_f) * 18 * up
+    pump = 6.0 * hop_f * up
+    return Pose(expr="happy", look=0.4, brow=0.8 * up, sh_f=10 + 120 * up + pump, el_f=8 + 12 * up,
+                sh_b=-10 - 120 * up - pump, el_b=-8 - 12 * up,                   # a V of both arms
                 kn_f=knee, kn_b=knee, hip_f=11 + knee * 0.6, hip_b=-11 - knee * 0.6, dy=-hop)
 
 
@@ -224,73 +290,81 @@ def act_jump(t, dur, e, c):
     if p < 0.3:                                               # crouch
         k = smooth(p / 0.3)
         return Pose(lean=8 * k, sh_f=10 - 30 * k, sh_b=-10 - 30 * k, hip_f=11 + 40 * k, kn_f=70 * k,
-                    hip_b=-11 + 30 * k, kn_b=60 * k)
+                    hip_b=-11 + 30 * k, kn_b=60 * k, brow=0.3 * k)
     if p < 0.8:                                               # in the air
         k = math.sin(math.pi * (p - 0.3) / 0.5)
-        return Pose(expr="happy", sh_f=130, el_f=10, sh_b=-130, el_b=-10, hip_f=20, kn_f=30, hip_b=-5, kn_b=40,
-                    dy=-70 * e * k)
+        return Pose(expr="happy", brow=1.0, sh_f=130, el_f=10, sh_b=-130, el_b=-10, hip_f=20, kn_f=30, hip_b=-5,
+                    kn_b=40, dy=-70 * e * k)
     k = 1 - smooth((p - 0.8) / 0.2)                           # land
     return Pose(lean=5 * k, hip_f=11 + 25 * k, kn_f=45 * k, hip_b=-11 + 20 * k, kn_b=40 * k)
 
 
 def act_surprised(t, dur, e, c):
-    up = smooth(min(1.0, t / 0.18))
-    return Pose(expr="surprised", look=0.3, lean=-9 * up, head=-6 * up, sh_f=10 + 70 * up, el_f=8 + 60 * up,
-                sh_b=-10 - 70 * up, el_b=-8 - 60 * up, dy=-8 * up * max(0.0, 1 - t / 0.5) + _osc(t, 6.0, 1.5) * up)
+    """A jolt back with hands up, eyebrows high; then the body relaxes a little and freezes (no trembling)."""
+    up = _ease_in(t, 0.15)
+    relax = _ease_in(t - 0.6, 0.8)
+    return Pose(expr="surprised", look=0.3, brow=1.0, lean=-9 * up + 4 * relax, head=-6 * up + 2 * relax,
+                sh_f=10 + 70 * up - 14 * relax, el_f=8 + 60 * up, sh_b=-10 - 70 * up + 14 * relax, el_b=-8 - 60 * up,
+                dy=-8 * _bump(t / 0.35))
 
 
 def act_nod(t, dur, e, c):
-    return Pose(expr="happy", head=-8 - _osc(t, 1.8, 9.0 * e), sh_f=12, el_f=18, sh_b=-12, el_b=-18)
+    """Two clear nods, then a warm still face."""
+    n = abs(math.sin(2 * math.pi * 0.9 * t)) if t < 1.1 else 0.0
+    return Pose(expr="happy", head=-4 + 9 * n * min(1.2, e), brow=0.3, **REST)
 
 
 def act_laugh(t, dur, e, c):
-    """Big laugh: head thrown back, one hand on the belly, the whole body shakes."""
-    up = smooth(min(1.0, t / 0.25))
-    shake = _osc(t, 5.5, 2.5 * e) * up
-    return Pose(expr="laugh", look=0.4, lean=-6 * up + shake * 0.6, head=-12 * up + _osc(t, 2.8, 4.0) * up,
+    """Big laugh: head thrown back, one hand on the belly, the body bounces with the laugh."""
+    up = _ease_in(t, 0.25)
+    shake = _osc(t, 4.5, 2.0 * min(1.2, e)) * up
+    return Pose(expr="laugh", look=0.4, brow=0.6 * up, lean=-6 * up + shake * 0.5, head=-12 * up + _osc(t, 2.2, 3.0) * up,
                 sh_f=10 + 30 * up, el_f=8 + 25 * up, sh_b=-10 + 26 * up, el_b=-8 + 98 * up,
                 kn_f=6 * up, kn_b=6 * up, dy=shake)
 
 
 def act_angry(t, dur, e, c):
-    """Angry: hands on the hips, leaning in, one stomp at the start (an impact for the camera)."""
-    up = smooth(min(1.0, t / 0.25))
-    stomp = max(0.0, math.sin(math.pi * min(1.0, t / 0.35))) if t < 0.35 else 0.0
-    return Pose(expr="angry", lean=8 * up, head=6 * up, sh_f=10 + 30 * up, el_f=8 - 88 * up,
-                sh_b=-10 - 30 * up, el_b=-8 + 88 * up, hip_f=11 + 26 * stomp, kn_f=40 * stomp,
-                dx=_osc(t, 9.0, 1.2 * e) * up * (t > 0.35))
+    """Angry: hands on the hips, leaning in, one stomp at the start (an impact for the camera), then heavy breathing."""
+    up = _ease_in(t, 0.25)
+    stomp = _bump(t / 0.35) if t < 0.35 else 0.0
+    huff = math.sin(2 * math.pi * 0.7 * t) * _ease_in(t - 0.4, 0.4)
+    return Pose(expr="angry", brow=-0.4 * up, lean=8 * up + 1.5 * huff, head=6 * up, sh_f=10 + 30 * up, el_f=8 - 88 * up,
+                sh_b=-10 - 30 * up, el_b=-8 + 88 * up, hip_f=11 + 26 * stomp, kn_f=40 * stomp, dy=-1.2 * max(0.0, huff))
 
 
 def act_nervous(t, dur, e, c):
-    """Nervous: scratches the back of the head, sweating, small sway."""
-    up = smooth(min(1.0, t / 0.35))
-    return Pose(expr="sweat", look=-0.3, lean=-2 * up + _osc(t, 0.6, 1.5), head=8 * up,     # back arm: behind the head
-                sh_b=-10 - 135 * up, el_b=-8 - (80 + _osc(t, 4.0, 14.0 * e)) * up, sh_f=10 + 8 * up, el_f=8 + 14 * up,
-                dy=_osc(t, 0.6, 1.0))
+    """Nervous: scratches the back of the head, sweating, eyes looking away."""
+    up = _ease_in(t, 0.35)
+    return Pose(expr="sweat", look=-0.3, gaze=-0.6 * up, lean=-2 * up + _osc(t, 0.4, 1.0), head=8 * up,
+                sh_b=-10 - 135 * up, el_b=-8 - (80 + _osc(t, 3.0, 10.0 * min(1.2, e))) * up,   # back arm: behind the head
+                sh_f=10 + 8 * up, el_f=8 + 14 * up)
 
 
 def act_smug(t, dur, e, c):
     """Smug / confident: arms crossed, chin up, a half smile."""
-    up = smooth(min(1.0, t / 0.35))
-    return Pose(expr="smirk", lean=-3 * up, head=-6 * up + _osc(t, 0.3, 1.5), sh_f=10 + 4 * up, el_f=8 - 110 * up,
-                sh_b=-10 - 2 * up, el_b=-8 + 112 * up, dy=_osc(t, 0.4, 0.8))     # forearms cross in front of the chest
+    up = _ease_in(t, 0.35)
+    return Pose(expr="smirk", brow=0.2 * up, lean=-3 * up, head=-6 * up, sh_f=10 + 4 * up, el_f=8 - 110 * up,
+                sh_b=-10 - 2 * up, el_b=-8 + 112 * up)                              # forearms cross in front of the chest
+
+
+def act_sad(t, dur, e, c):
+    """Sad: slumps slowly, head drops, arms hang limp, eyes down; one slow sigh."""
+    up = _ease_in(t, 0.6)
+    sigh = _bump((t - 0.7) / 1.2)
+    return Pose(expr="sad", look=-0.7 * up, lean=6 * up + 2 * sigh, head=14 * up, sh_f=4, el_f=4, sh_b=-4, el_b=-4,
+                kn_f=4 * up, kn_b=4 * up, dy=-1.5 * sigh)
 
 
 ACTIONS: dict[str, Callable[[float, float, float, Ctx], Pose]] = {
     "idle": act_idle, "talk": act_talk, "walk": act_walk, "run": act_run, "wave": act_wave, "point": act_point,
     "think": act_think, "idea": act_idea, "shrug": act_shrug, "cheer": act_cheer, "jump": act_jump,
     "surprised": act_surprised, "nod": act_nod,
-    "laugh": act_laugh, "angry": act_angry, "nervous": act_nervous, "smug": act_smug,
+    "laugh": act_laugh, "angry": act_angry, "nervous": act_nervous, "smug": act_smug, "sad": act_sad,
 }
 ANTICIPATE = frozenset({"wave", "point", "idea", "cheer", "angry", "jump"})   # big gestures get a wind-up
 
 
 # ------------------------------------------------------------------ secondary motion (added on top of an action)
-def _bump(f: float) -> float:
-    """0 -> 1 -> 0 over f in [0, 1]."""
-    return math.sin(math.pi * min(1.0, max(0.0, f)))
-
-
 def secondary(beats: Sequence["Beat"], t: float, energy: float = 1.0, seed: int = 0) -> dict:
     """Additive joint offsets at time t (degrees / px), so every action feels less mechanical:
 
@@ -477,6 +551,50 @@ def talking(spans: Sequence[tuple[float, float, int]], t: float, window: float =
     return best
 
 
+ACCENT_GAP_S = 0.9                      # two talk gestures are at least this far apart
+ACCENT_FILL_S = 1.3                     # inside a long phrase, a new gesture at most this often
+ACCENT_LEAD_S = 0.15                    # the hand starts moving this long before the stressed word
+
+
+def accent_times(spans: Sequence[tuple[float, float, int]]) -> list[float]:
+    """Onsets of the words the hands should land on: the first word of every phrase (after a pause), long words
+    (3+ syllables), and inside a long phrase a word every ACCENT_FILL_S. Never closer than ACCENT_GAP_S."""
+    out: list[float] = []
+    prev_end = None
+    for a, b, n in spans:
+        starts_phrase = prev_end is None or a - prev_end > 0.12
+        gap = a - out[-1] if out else 99.0
+        if gap >= ACCENT_GAP_S and (starts_phrase or n >= 3 or gap >= ACCENT_FILL_S):
+            out.append(a)
+        prev_end = b
+    return out
+
+
+def emphasis(accents: Sequence[float], t: float) -> float:
+    """0..1 pulse on a stressed word: rises in the 0.12 s before the word, then fades (0.25 s)."""
+    best = 0.0
+    for a in accents:
+        d = t - a
+        if -0.12 <= d < 0:
+            best = max(best, smooth((d + 0.12) / 0.12))
+        elif 0 <= d < 1.2:
+            best = max(best, math.exp(-d / 0.25))
+        elif a > t:
+            break
+    return best
+
+
+def eye_drift(t: float, seed: int) -> float:
+    """Small, held eye movements (-0.35..0.35): the eyes jump to a new spot every 1.6-3.2 s and stay there."""
+    k, start, prev, cur = 0, 0.0, 0.0, 0.0
+    while True:
+        nxt = start + 1.6 + ((seed * 13 + k * 29) % 17) / 10.0
+        cur = (((seed * 7 + k * 11) % 9) - 4) / 4 * 0.35
+        if t < nxt:
+            return prev + (cur - prev) * smooth(min(1.0, (t - start) / 0.08))
+        prev, start, k = cur, nxt, k + 1
+
+
 def blinking(t: float, seed: int) -> bool:
     """Eyes shut for 0.12 s at deterministic moments 2.6-4.4 s apart."""
     k, start = 0, 0.8 + (seed % 7) * 0.2
@@ -560,7 +678,11 @@ class StickmanLayer(Layer):
         beats = self.beats(dur)
         x, phase = self._x_and_phase(beats, t)
         st = self.stage
-        ctx = Ctx(phase=phase, talking=talking(self.spans(dur), t))
+        spans = self.spans(dur)
+        acc = self.accents(dur)
+        g = sum(1 for a in acc if a - ACCENT_LEAD_S <= t) - 1
+        since = t - (acc[g] - ACCENT_LEAD_S) if g >= 0 else 99.0
+        ctx = Ctx(phase=phase, talking=talking(spans, t), gesture=g, since=since, emph=emphasis(acc, t), seed=self.seed)
         i = 0
         for j, b in enumerate(beats):
             if b.t0 <= t:
@@ -574,7 +696,15 @@ class StickmanLayer(Layer):
         cur = add_offsets(cur, secondary(beats, t, st.energy, self.seed))
         if self.mood and cur.expr == "neutral":
             cur = replace(cur, expr=self.mood)
+        if abs(cur.gaze) < 0.05 and b.action not in MOVING:          # eyes alive while the body is calm
+            cur = replace(cur, gaze=eye_drift(t, self.seed))
         return cur, x
+
+    def accents(self, dur: float) -> list[float]:
+        key = ("accents", round(dur, 3), round(self.audio_s or 0.0, 3))
+        if key not in self._cache:
+            self._cache[key] = accent_times(self.spans(dur))
+        return self._cache[key]
 
     # ---- drawing
     def paint(self, img: Image.Image, u: float, t: float, dur: float) -> None:
@@ -634,6 +764,8 @@ class StickmanLayer(Layer):
 
         ink, ex = self.color, pose.expr
         ey = -4 - 3 * pose.look
+        gx = 2.6 * pose.gaze * s                              # pupils shift towards where the figure looks
+        lift = -4.0 * max(-1.0, min(1.2, pose.brow))          # brows: up = negative y
         if ex == "laugh":                                     # eyes squeezed shut: two ^ shapes
             for sx in (-9, 9):
                 d.line([at(sx - 4, ey + 1.5), at(sx, ey - 2.5), at(sx + 4, ey + 1.5)], fill=ink, width=int(3 * k),
@@ -642,22 +774,31 @@ class StickmanLayer(Layer):
             for sx in (-9, 9):
                 d.line([at(sx - 4, ey), at(sx + 4, ey)], fill=ink, width=int(3 * k))
         else:
-            er = (4.6 if ex == "surprised" else 3.0 if ex == "angry" else 3.4) * k
+            er = (4.6 if ex == "surprised" else 3.0 if ex in ("angry", "sad") else 3.4) * k
             for sx in (-9, 9):
-                ec = at(sx, ey)
+                ec = at(sx + gx, ey)
                 d.ellipse((ec[0] - er, ec[1] - er, ec[0] + er, ec[1] + er), fill=ink)
             if ex == "smirk":                                 # half-closed lids: a confident look
                 for sx in (-9, 9):
                     d.line([at(sx - 4.5, ey - 1.5), at(sx + 4.5, ey - 1.5)], fill=ink, width=int(2.6 * k))
-        brows = {"worried": ((-13, -13, -5, -15), (5, -15, 13, -13)),
-                 "sweat": ((-13, -13, -5, -15), (5, -15, 13, -13)),
+            elif ex == "sad":                                 # heavy lids, drooping to the outside
+                d.line([at(-13.5, ey - 0.5), at(-4.5, ey - 3.2)], fill=ink, width=int(2.4 * k))
+                d.line([at(4.5, ey - 3.2), at(13.5, ey - 0.5)], fill=ink, width=int(2.4 * k))
+        brows = {"neutral": ((-13, -15, -5, -15.5), (5, -15.5, 13, -15)),
+                 "happy": ((-13, -15, -9, -17, -5, -16), (5, -16, 9, -17, 13, -15)),
+                 "laugh": ((-13, -16, -9, -19, -5, -18), (5, -18, 9, -19, 13, -16)),
+                 "worried": ((-13, -13, -5, -16), (5, -16, 13, -13)),
+                 "sweat": ((-13, -13, -5, -16), (5, -16, 13, -13)),
+                 "sad": ((-13, -12, -5, -17), (5, -17, 13, -12)),
                  "think": ((-13, -14, -5, -14), (5, -18, 13, -16)),
-                 "surprised": ((-13, -18, -5, -19), (5, -19, 13, -18)),
+                 "surprised": ((-13, -18, -9, -20, -5, -19), (5, -19, 9, -20, 13, -18)),
                  "angry": ((-14, -16, -4, -11), (4, -11, 14, -16)),
                  "smirk": ((-13, -13, -5, -13), (5, -17, 13, -15))}.get(ex)
         if brows:
-            for bx0, by0, bx1, by1 in brows:
-                d.line([at(bx0, by0), at(bx1, by1)], fill=ink, width=int((3.6 if ex == "angry" else 3) * k))
+            bw = int((3.6 if ex == "angry" else 2.6 if ex == "neutral" else 3) * k)
+            for b in brows:
+                pts = [at(b[i], b[i + 1] + lift) for i in range(0, len(b), 2)]
+                d.line(pts, fill=ink, width=bw, joint="curve")
         if ex == "sweat":                                     # a drop that slides down the side of the head, again and again
             f = (t * 0.7 + (self.seed % 5) * 0.13) % 1.0
             cx_, cy_ = 15.0 * s, -20.0 + 12.0 * f                # on the forehead, on the side the face turns to
@@ -671,20 +812,30 @@ class StickmanLayer(Layer):
             g = 0.75 + 0.25 * abs(math.sin(2 * math.pi * 2.8 * t)) + 0.2 * o
             pts = [at(-9, 6)] + [at(9 * math.cos(a), 6 + 9 * g * math.sin(a)) for a in [math.pi * i / 10 for i in range(11)]]
             d.polygon(pts[::-1], fill=ink)
-            o = 0.0
             self._hat(d, c, pose, k)
             return
-        if o > 0.08:                                          # open mouth: dark oval, taller when wider open
-            mh, mw = 2.0 + 8.0 * o, 6.5 + 2.0 * o
-            p0, p1 = at(-mw, 10 - mh / 2), at(mw, 10 + mh / 2)
-            cx, cy = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
-            d.ellipse((cx - mw * k, cy - mh / 2 * k, cx + mw * k, cy + mh / 2 * k), fill=ink)
+        if o > 0.08:
+            if ex in ("happy", "smirk"):                      # smiling while talking: a "D" that opens with the syllable
+                mw, mh = 7.5 + 1.5 * o, 2.5 + 7.5 * o
+                pts = [at(-mw, 8)] + [at(mw * math.cos(a), 8 + mh * math.sin(a)) for a in [math.pi * i / 10 for i in range(11)]]
+                d.polygon(pts[::-1], fill=ink)
+            else:                                             # open mouth: dark oval; narrower when worried / sad / angry
+                narrow = ex in ("worried", "sweat", "sad", "angry")
+                mh, mw = 2.0 + (6.5 if narrow else 8.0) * o, (5.0 if narrow else 6.5) + 2.0 * o
+                cy0 = 11.5 if narrow else 10
+                p0, p1 = at(-mw, cy0 - mh / 2), at(mw, cy0 + mh / 2)
+                cx, cy = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+                d.ellipse((cx - mw * k, cy - mh / 2 * k, cx + mw * k, cy + mh / 2 * k), fill=ink)
         elif ex in ("happy", "neutral"):
-            depth = 7 if ex == "happy" else 4
-            pts = [at(-8 + 16 * i / 8, 8 + depth * math.sin(math.pi * i / 8)) for i in range(9)]
+            depth = 7 if ex == "happy" else 3.5
+            half = 9 if ex == "happy" else 7
+            pts = [at(-half + 2 * half * i / 8, 8 + depth * math.sin(math.pi * i / 8)) for i in range(9)]
             d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
         elif ex in ("worried", "sweat"):
             pts = [at(-7 + 14 * i / 8, 12 - 3 * math.sin(math.pi * i / 8)) for i in range(9)]
+            d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
+        elif ex == "sad":                                     # a soft, deep frown
+            pts = [at(-8 + 16 * i / 8, 14 - 5.5 * math.sin(math.pi * i / 8)) for i in range(9)]
             d.line(pts, fill=ink, width=int(3.2 * k), joint="curve")
         elif ex == "angry":                                   # a tight frown
             pts = [at(-7 + 14 * i / 8, 13 - 4.5 * math.sin(math.pi * i / 8)) for i in range(9)]

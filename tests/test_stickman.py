@@ -194,3 +194,57 @@ def test_character_layers_default_to_the_jointed_figure():
     assert layers[0].role == "hook" and layers[0].audio_s == 6.0
     with pytest.raises(ValueError):
         character_layers(stage(), "wave", rig="clay")
+
+
+# ------------------------------------------------------------------ v3: calmer, word-driven gestures and faces
+from modules.video.stickman import EXPRESSIONS, accent_times, emphasis, eye_drift  # noqa: E402
+
+
+def test_talk_holds_its_hand_shape_between_accents():
+    """No continuous waving: once a gesture has landed, the arms stay (almost) still until the next accent."""
+    c = lambda t: Ctx(talking=1.0, gesture=2, since=t, seed=0)
+    a, b = ACTIONS["talk"](1.0, 4, 1.0, c(0.6)), ACTIONS["talk"](1.9, 4, 1.0, c(1.5))
+    assert abs(a.sh_f - b.sh_f) < 1.0 and abs(a.el_f - b.el_f) < 1.0 and abs(a.el_b - b.el_b) < 1.0
+
+
+def test_talk_changes_shape_on_a_new_accent_and_rests_in_silence():
+    shapes = {round(ACTIONS["talk"](0, 4, 1.0, Ctx(talking=1.0, gesture=g, since=2.0)).el_f) for g in range(6)}
+    assert len(shapes) >= 4                                                      # varied gestures
+    quiet = ACTIONS["talk"](0, 4, 1.0, Ctx(talking=0.0, gesture=0, since=2.0))
+    loud = ACTIONS["talk"](0, 4, 1.0, Ctx(talking=1.0, gesture=0, since=2.0))
+    assert abs(quiet.el_f - 12) < abs(loud.el_f - 12)                            # hands sink when nobody speaks
+
+
+def test_accents_fall_on_word_onsets_and_keep_a_gap():
+    spans = speech_spans(NARR, 7.0)
+    acc = accent_times(spans)
+    onsets = [a for a, _, _ in spans]
+    assert acc and acc[0] == onsets[0] and all(a in onsets for a in acc)
+    assert all(b - a >= 0.9 - 1e-9 for a, b in zip(acc, acc[1:]))
+    assert emphasis(acc, acc[1]) == pytest.approx(1.0) and emphasis(acc, acc[1] + 1.0) < 0.05
+
+
+def test_emphasis_lifts_the_brows_while_talking():
+    calm = ACTIONS["talk"](0, 4, 1.0, Ctx(talking=1.0, gesture=1, since=1.0, emph=0.0))
+    stressed = ACTIONS["talk"](0, 4, 1.0, Ctx(talking=1.0, gesture=1, since=1.0, emph=1.0))
+    assert stressed.brow > calm.brow + 0.5 and stressed.head > calm.head
+
+
+@pytest.mark.parametrize("name", ["idle", "point", "surprised", "shrug", "angry", "smug", "sad"])
+def test_held_actions_settle_instead_of_jittering(name):
+    """After the gesture has landed, the arms barely move (the old version trembled on fast sine waves)."""
+    ps = [ACTIONS[name](2.0 + i * 0.05, 4, 1.2, Ctx()) for i in range(10)]
+    for n in ("sh_f", "el_f", "sh_b"):
+        steps = [abs(getattr(b, n) - getattr(a, n)) for a, b in zip(ps, ps[1:])]
+        assert max(steps) < 1.5, (name, n, steps)
+
+
+def test_sad_action_and_face():
+    p = ACTIONS["sad"](1.5, 3, 1.0, Ctx())
+    assert p.expr == "sad" and "sad" in EXPRESSIONS and p.look < 0 and p.head > 8
+
+
+def test_eyes_move_in_small_held_jumps():
+    vals = [eye_drift(i / 20, 5) for i in range(200)]
+    assert all(abs(v) <= 0.36 for v in vals) and len({round(v, 3) for v in vals}) > 2
+    assert vals == [eye_drift(i / 20, 5) for i in range(200)]                    # deterministic

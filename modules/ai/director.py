@@ -40,6 +40,11 @@ ACTION_HELP = {
     "cheer": "success, a happy ending (summary scene)",
     "jump": "big excitement (use rarely)",
     "idle": "a calm pause",
+    "laugh": "something funny or absurd (use rarely)",
+    "sad": "a sad fact, a loss, bad news",
+    "angry": "frustration, something unfair or a bad habit (use rarely)",
+    "nervous": "risk, danger, a worrying number, an awkward truth",
+    "smug": "a confident claim, 'easy', 'I told you so'",
 }
 ALLOWED = tuple(a for a in ACTION_HELP if a in ACTIONS and a not in MOVING)
 
@@ -53,6 +58,8 @@ Rules:
   the first one with from_word 0. Beats must be at least 4 words apart.
 - Match the gesture to the meaning of the words: think for a question, idea for an insight or conclusion, shrug for doubt,
   surprised for something unexpected, nod to confirm, point when the sentence refers to something shown, talk otherwise.
+- Show the FEELING of the words when there is one: sad for bad news, nervous for risk or danger, angry for something
+  unfair, laugh for something funny, smug for a confident claim. At most one of these per scene.
 - Never use the same action twice in a row. Use jump and cheer rarely.
 - A scene with role "hook" starts with wave. A scene with role "summary" ends with cheer or nod.
 - Answer for EVERY scene id you are given, with the same "scene" number."""
