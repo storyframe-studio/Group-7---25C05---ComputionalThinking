@@ -202,13 +202,14 @@ def _bob(y0: float, e: float) -> Track:
 
 def character_layers(stage: Stage, pose: str, *, rig: Optional[str] = None, role: str = "body",
                      narration: str = "", audio_s: Optional[float] = None, script=None, directions=None, clips=None,
-                     mood: Optional[str] = None, hat: str = "none") -> list[Layer]:
+                     mood: Optional[str] = None, hat: str = "none", shadow: Optional[tuple] = None) -> list[Layer]:
     """The figure of a scene. rig None = RIG. The jointed figure walks in, acts out `pose` (or `script`, a list of
-    stickman.Beat) and moves its mouth with `narration`; the cut-out figure ignores role / narration / script."""
+    stickman.Beat) and moves its mouth with `narration`; the cut-out figure ignores role / narration / script.
+    shadow (RGBA): the jointed figure draws its own ground shadow under its feet every frame, so it moves with it."""
     if (rig or RIG) == "jointed":
         from modules.video.stickman import stickman_layer
         return [stickman_layer(stage, pose, role=role, narration=narration, audio_s=audio_s, script=script,
-                               directions=directions, clips=clips, mood=mood, hat=hat)]
+                               directions=directions, clips=clips, mood=mood, hat=hat, shadow=shadow)]
     if (rig or RIG) != "cutout":
         raise ValueError(f"unknown rig {rig!r}")
     s, e, fx, gy = stage.s, stage.energy, stage.fx, stage.gy
@@ -474,10 +475,12 @@ def compose_animation_scene(scene: Scene, claim_text: str, st: Style = Style(), 
     base = draw_base(st, scene.facet, index, total, accent)
     d = ImageDraw.Draw(base, "RGBA")
     d.line((st.margin, GROUND_Y + 2, w - st.margin, GROUND_Y + 2), fill=(176, 186, 208, 255), width=4)
-    d.ellipse((stage.fx - 70, GROUND_Y - 2, stage.fx + 70, GROUND_Y + 12), fill=(120, 130, 155, 70))
+    shadow = (120, 130, 155, 70)
+    if RIG != "jointed":                       # the cut-out figure has no shadow of its own: bake it into the backdrop
+        d.ellipse((stage.fx - 70, GROUND_Y - 2, stage.fx + 70, GROUND_Y + 12), fill=shadow)
 
     layers = character_layers(stage, plan.pose, role=plan.role, narration=scene.narration,
-                              directions=directions, clips=clips) + PROP_BUILDERS[plan.prop](stage)
+                              directions=directions, clips=clips, shadow=shadow) + PROP_BUILDERS[plan.prop](stage)
     layers.sort(key=lambda l: l.z)
     from modules.video.camera import plan_camera
     camera = plan_camera(index, plan.role, plan.energy, stage.fx, stage.cx, GROUND_Y, pose=plan.pose)

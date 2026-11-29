@@ -248,3 +248,39 @@ def test_eyes_move_in_small_held_jumps():
     vals = [eye_drift(i / 20, 5) for i in range(200)]
     assert all(abs(v) <= 0.36 for v in vals) and len({round(v, 3) for v in vals}) > 2
     assert vals == [eye_drift(i / 20, 5) for i in range(200)]                    # deterministic
+
+
+# ------------------------------------------------------------------ the ground shadow walks with the figure
+def _shadow_x(img, base_rgb=(236, 240, 248)):
+    """x centre of the shadow: the changed pixels in a thin row just under the ground line."""
+    row = np.asarray(img)[GROUND_Y + 6].astype(int)
+    xs = np.where(np.abs(row - np.array(base_rgb)).max(axis=1) > 3)[0]
+    return xs.mean() if len(xs) else None
+
+
+def test_shadow_follows_the_figure_while_it_walks_in():
+    lay = stickman_layer(stage(), "point", narration=NARR, shadow=(60, 60, 90, 80))
+    xs = []
+    for t in (0.2, 0.7, 2.5):
+        img = Image.new("RGB", ST.size, (236, 240, 248))
+        lay.paint(img, 0.5, t, 8.0)
+        xs.append(_shadow_x(img))
+    assert all(x is not None for x in xs) and xs[0] < xs[1] < xs[2]               # moves with the walk
+    assert abs(xs[2] - 300) < 25                                                  # under the figure on its spot
+
+
+def test_shadow_shrinks_in_the_air_and_is_optional():
+    lay = stickman_layer(stage(), "point", script=[Beat("jump", 0, 3)], shadow=(60, 60, 90, 80))
+    width = lambda t: (lambda im: (lay.paint(im, 0.5, t, 3.0), (np.abs(np.asarray(im)[GROUND_Y + 6].astype(int)
+                       - (236, 240, 248)).max(axis=1) > 3).sum())[1])(Image.new("RGB", ST.size, (236, 240, 248)))
+    assert width(0.6) < width(0.0)                                                # in the air: smaller shadow
+    plain = Image.new("RGB", ST.size, (236, 240, 248))
+    stickman_layer(stage(), "point", script=[Beat("idle", 0, 3)]).paint(plain, 0.5, 1.0, 3.0)
+    assert _shadow_x(plain) is None
+
+
+def test_backdrop_no_longer_bakes_a_fixed_shadow_for_the_jointed_figure():
+    from modules.video.animation import RIG
+    assert RIG == "jointed"
+    lays = character_layers(stage(), "point", narration=NARR, shadow=(1, 2, 3, 40))
+    assert lays[0].shadow == (1, 2, 3, 40)

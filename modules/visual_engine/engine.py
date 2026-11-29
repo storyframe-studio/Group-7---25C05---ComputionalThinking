@@ -15,6 +15,7 @@ from typing import Optional, Sequence
 from PIL import Image, ImageDraw
 
 from core.models import Scene
+from modules.video import animation
 from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRenderer, Stage, character_layers)
 from modules.video.stickman import hat_for
 from modules.video.composer import Style
@@ -36,6 +37,8 @@ class Choice:
     key: str
     word_index: Optional[int]                    # first word of the narration that mentions it (None: filler)
 
+
+FIGURE_SHADOW = (60, 60, 90, 80)          # RGBA of the presenter's ground shadow
 
 def _wide(keys) -> bool:
     return any(OBJECTS[k].wide for k in keys)
@@ -180,7 +183,7 @@ class TopicScene:
                           accent=self.accent, accent2=self.accent2, energy=self.plan.energy)
             layers += character_layers(stage, self.plan.pose, role=self.plan.role, narration=self.narration,
                                        audio_s=min(audio_s, duration_s), directions=self.directions, clips=self.clips,
-                                       hat=hat_for(self.domain))
+                                       hat=hat_for(self.domain), shadow=FIGURE_SHADOW)
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
         return layers
@@ -209,10 +212,10 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
     base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent)
-    if actor:
+    if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it
         d = ImageDraw.Draw(base, "RGBA")
         fx = st.size[0] - 300 if plan.mirror else 300
-        d.ellipse((fx - 70, GROUND_Y - 2, fx + 70, GROUND_Y + 12), fill=(60, 60, 90, 80))
+        d.ellipse((fx - 70, GROUND_Y - 2, fx + 70, GROUND_Y + 12), fill=FIGURE_SHADOW)
     trend = trend_of(scene.narration or claim_text) or profile.trend or 1
     return TopicScene(scene_id=scene.scene_id, plan=plan, base=base, claim_text=claim_text, narration=scene.narration,
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,

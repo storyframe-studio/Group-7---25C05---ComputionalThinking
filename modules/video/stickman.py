@@ -66,6 +66,7 @@ SWEAT = (120, 190, 250)
 HATS = ("none", "cap", "top_hat", "helmet", "nightcap", "explorer", "rain_hat", "headset", "hard_hat")
 HAT_BY_DOMAIN = {"space": "helmet", "economy": "top_hat", "nature": "explorer", "sleep": "nightcap",
                  "weather": "rain_hat", "tech": "headset", "generic": "none"}
+SHADOW_RX, SHADOW_RY = 70.0, 7.0      # ground shadow under the feet (the same size the backdrop used to bake in)
 HAT_ROOM = 40.0                         # extra canvas above the head for a hat
 
 
@@ -622,6 +623,7 @@ class StickmanLayer(Layer):
     color: tuple = INK
     mood: Optional[str] = None                       # face where the action has none of its own ("neutral"); None = neutral
     hat: str = "none"                                # one of HATS
+    shadow: Optional[tuple] = None                   # RGBA of the ground shadow drawn under the feet; None = no shadow
     _cache: dict = field(default_factory=dict, repr=False)
 
     def impacts(self, dur: float) -> list[float]:
@@ -715,6 +717,8 @@ class StickmanLayer(Layer):
         pose, x = self.pose_at(t, dur)
         gy = self.y(u) if self.y is not None else st.gy
         j = joints(pose, x, gy, st.s)
+        if self.shadow is not None:
+            self._paint_shadow(img, j, gy, a)
         pts = list(j.values())
         m = HEAD_R + LINE_W + 4 + (HAT_ROOM if self.hat != "none" else 0.0)
         x0, y0 = int(min(p[0] for p in pts) - m), int(min(p[1] for p in pts) - m)
@@ -750,6 +754,19 @@ class StickmanLayer(Layer):
         if a < 1.0:
             fig.putalpha(fig.getchannel("A").point(lambda v: int(v * a)))
         img.paste(fig, (x0, y0), fig)
+
+    def _paint_shadow(self, img: Image.Image, j: dict, gy: float, a: float) -> None:
+        """A soft ellipse on the ground under the feet. It follows the figure every frame (walking in, running) and
+        shrinks and fades while the figure is in the air."""
+        air = max(0.0, gy - max(j["foot_f"][1], j["foot_b"][1]))
+        k = max(0.4, 1.0 - air / 160.0)
+        cx = (j["foot_f"][0] + j["foot_b"][0]) / 2
+        rx, ry = SHADOW_RX * k, SHADOW_RY * k
+        x0, y0 = int(cx - rx - 2), int(gy + 5 - ry - 2)
+        ov = Image.new("RGBA", (int(2 * rx) + 5, int(2 * ry) + 5), (0, 0, 0, 0))
+        r, g, b, al = self.shadow
+        ImageDraw.Draw(ov).ellipse((2, 2, 2 + 2 * rx, 2 + 2 * ry), fill=(r, g, b, int(al * k * a)))
+        img.paste(ov, (x0, y0), ov)
 
     def _head(self, d: ImageDraw.ImageDraw, c, pose: Pose, k: float, t: float, dur: float) -> None:
         s = self.stage.s
@@ -913,7 +930,7 @@ class StickmanLayer(Layer):
 def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: str = "",
                    audio_s: Optional[float] = None, script: Optional[Sequence[Beat]] = None, seed: int = 0,
                    z: int = 3, directions: Optional[Sequence[tuple]] = None, clips: Optional[dict] = None,
-                   mood: Optional[str] = None, hat: str = "none") -> StickmanLayer:
+                   mood: Optional[str] = None, hat: str = "none", shadow: Optional[tuple] = None) -> StickmanLayer:
     """One jointed figure standing at stage.fx on stage.gy, facing stage.s."""
     if script is None and pose not in MAIN_ACTION:
         raise ValueError(f"unknown pose {pose!r}")
@@ -925,4 +942,4 @@ def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: st
     return StickmanLayer(name="stickman", sprite=blank, x=hold(stage.fx), y=hold(stage.gy), z=z, stage=stage,
                          pose_name=pose, role=role, narration=narration, audio_s=audio_s,
                          script=list(script) if script else None, directions=list(directions) if directions else None, clips=clips,
-                         mood=mood, hat=hat, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
+                         mood=mood, hat=hat, shadow=shadow, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
