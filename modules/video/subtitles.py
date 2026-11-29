@@ -29,21 +29,72 @@ class Cue:
     end_s: float
 
 
+_LIST_LEAD = L._DANGLING | frozenset({"when", "if", "such", "including", "like", "khi", "như", "gồm"})
+
+
+def _in_list(ws: Sequence[str], c: int) -> bool:
+    """True when a cut before ws[c] splits a list such as "materials, | energy, or wages"."""
+    if c <= 0 or c >= len(ws) or not ws[c - 1].endswith(","):
+        return False
+    ahead = ws[c:c + 4]
+    if L.norm(ahead[0]) in ("and", "or", "và", "hoặc"):
+        return True
+    return any(L.norm(b) in ("and", "or", "và", "hoặc") and a.endswith(",") for a, b in zip(ahead, ahead[1:]))
+
+
+def _list_start(ws: Sequence[str], c: int, lo: int) -> int:
+    """Where the clause holding the list around cut c starts: before the first item and its lead-in word ("when")."""
+    a = c - 1
+    while a - 1 > lo and ws[a - 1].endswith(","):
+        a -= 1
+    while a - 1 > lo and L.norm(ws[a - 1]) in _LIST_LEAD:
+        a -= 1
+    return a
+
+
+def _cuts(ws: Sequence[str], k: int) -> list[int]:
+    """Word positions where a long sentence is cut (a position starts the next cue).
+
+    The positions come from labels.split_chunks (natural boundaries: commas, linking words), but the cue TEXT is
+    always the original words between two cuts, so case, punctuation and every spoken word are kept. split_chunks
+    may drop a leading linking word of a part ("so", "and"); that word then starts the next cue instead of being lost.
+    A cut that would split a list ("materials, energy, or wages") moves back to the start of that clause.
+    """
+    n = len(ws)
+    parts = [p for p in L.split_chunks(" ".join(ws), k, L.LOOP_CONN | L.COMPARE_CONN | L.STEP_CONN) if p]
+    wn = [L.norm(w) for w in ws]
+    cuts, pos = [], 0
+    for part in parts:
+        pw = [L.norm(w) for w in part.split()]
+        j = next((j for j in range(pos, min(n, pos + 3)) if wn[j:j + len(pw)] == pw), None)
+        if j is None:                                         # cannot map the part back: cut by word count
+            size = math.ceil(n / k)
+            return list(range(size, n, size))
+        pos = j + len(pw)
+        cuts.append(pos)
+    cuts = [c for c in cuts[:-1] if 0 < c < n]
+    for i, c in enumerate(cuts):
+        if _in_list(ws, c):
+            lo = cuts[i - 1] if i else 0
+            hi = cuts[i + 1] if i + 1 < len(cuts) else n
+            a = _list_start(ws, c, lo)
+            if a - lo >= L.MIN_WORDS and hi - a >= L.MIN_WORDS:
+                cuts[i] = a
+    return sorted(set(cuts))
+
+
 def cue_texts(narration: str, max_words: int = MAX_CUE_WORDS) -> list[str]:
-    """Sentences, each cut at natural boundaries when longer than `max_words`."""
+    """Sentences, each cut at natural boundaries when longer than `max_words`. Every cue is a run of the
+    narration's own words, unchanged (same case and punctuation), so the subtitles say exactly what is spoken."""
     out: list[str] = []
     for sentence in split_sentences(narration):
-        n = len(sentence.split())
+        ws = sentence.split()
+        n = len(ws)
         if n <= max_words:
             out.append(sentence.strip())
-        else:
-            k = math.ceil(n / max_words)
-            parts = [p for p in L.split_chunks(sentence, k, L.LOOP_CONN | L.COMPARE_CONN | L.STEP_CONN) if p]
-            if sum(len(p.split()) for p in parts) != n:       # the connector word ("so", "while") was dropped:
-                words = sentence.split()                      # subtitles must carry every spoken word, so cut by count
-                size = math.ceil(n / k)
-                parts = [" ".join(words[i:i + size]) for i in range(0, n, size)]
-            out.extend(parts)
+            continue
+        bounds = [0] + _cuts(ws, math.ceil(n / max_words)) + [n]
+        out.extend(" ".join(ws[a:b]) for a, b in zip(bounds, bounds[1:]) if b > a)
     return out
 
 

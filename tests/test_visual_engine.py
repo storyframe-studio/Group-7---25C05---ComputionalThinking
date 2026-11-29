@@ -293,3 +293,22 @@ def test_relax_repeat_breaks_a_repeat_when_every_fresh_object_was_just_used(monk
     off, on = sigs(False), sigs(True)
     assert all(a != b for a, b in zip(on, on[1:]))
     assert len(set(on)) >= len(set(off))
+
+
+def test_subtitle_cues_keep_the_original_words_case_and_punctuation():
+    """Regression: a cut used to capitalise the next cue ("Energy, or wages ...") and drop the final punctuation."""
+    text = ("Production costs can also push prices upward when materials, energy, or wages become more expensive for "
+            "businesses.")
+    cues = cue_texts(text)
+    assert " ".join(cues) == text and len(cues) == 2
+    assert cues[1].startswith("when materials, energy, or wages")                  # the list is not split
+    for t in ("Supply disruptions can make goods scarce, leaving fewer products available and making it harder for "
+              "businesses to meet demand.",
+              "Central banks often respond to persistent inflation by raising borrowing costs, which can cool spending "
+              "and reduce demand.",
+              "Inflation means that prices across an economy rise over time, so the same amount of money buys fewer "
+              "goods and services."):
+        cues = cue_texts(t)
+        assert " ".join(cues) == t and len(cues) > 1
+        assert all(c[:1].islower() for c in cues[1:])                              # no capital letter mid-sentence
+        assert not cues[0].split()[-1].lower().strip(",") in ("so", "and", "which")  # no cue ends on a linking word

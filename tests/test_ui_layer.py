@@ -5,6 +5,7 @@ only ever say what the backend result says (a stage is never "done" without a ba
 """
 import json
 import tempfile
+import pytest
 from pathlib import Path
 
 from ui import adapters as A
@@ -313,3 +314,23 @@ def test_generate_refuses_an_invalid_budget_before_doing_any_work():
                          topic_aware=True, language="en")
     out = runner.generate(p)
     assert not out.ok and out.error.startswith("Budget:")
+
+
+@pytest.mark.parametrize("mode, burn, soft", [("burn", True, False), ("track", False, True), ("off", False, False)])
+def test_subtitle_mode_reaches_the_renderer(monkeypatch, tmp_path, mode, burn, soft):
+    """'On the video' burns the lines in and adds NO extra track: an MP4 marks its only subtitle track as the
+    default one, so players would show every line twice."""
+    seen = {}
+
+    def fake_make_video(*args, **kw):
+        seen.update(burn=kw["burn_subtitles"], soft=kw["soft_subtitles"])
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(runner, "make_video", fake_make_video)
+    monkeypatch.setattr(storage, "videos_dir", lambda: tmp_path)
+    p = runner.GenParams(topic="Why do we need sleep", instructions="", reference="", source="demo", pack="sleep",
+                         fmt="INFOGRAPHIC", t_target=90, budget=None, voice_id="en-jenny", speed=1.0, engine_kind="silent",
+                         allow_online=False, subtitles=mode, topic_aware=True, language="en")
+    with pytest.raises(RuntimeError, match="stop here"):
+        runner.generate(p)
+    assert seen == {"burn": burn, "soft": soft}
