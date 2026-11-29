@@ -443,3 +443,14 @@ def test_auto_reader_falls_back_from_a_busy_gemini_to_pollinations(monkeypatch):
     assert [p.name for p in L.make_llm("auto").providers] == ["pollinations-text"]       # no key: Pollinations only
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     assert [p.name for p in L.make_llm("auto").providers] == ["gemini-text", "pollinations-text"]
+
+
+def test_named_buildings_are_described_by_shape_so_no_name_is_painted_on_them():
+    """Regression: 'a central bank building' came back with 'BARNK' written on the front."""
+    assert I.sanitize_visual("a central bank building raising a lever") == "a classical building with stone columns raising a lever"
+    assert "school" not in I.sanitize_visual("a school and a bus")
+    assert "hospital" not in I.sanitize_visual("a hospital with trees")
+    assert "supermarket" not in I.sanitize_visual("baskets leaving a supermarket")
+    for keep in ("a piggy bank with a coin", "a river bank with reeds", "batteries store energy", "a shopping basket of fruit"):
+        assert I.sanitize_visual(keep) == keep
+    assert "no name, sign or lettering" in I.build_prompt("a classical building")

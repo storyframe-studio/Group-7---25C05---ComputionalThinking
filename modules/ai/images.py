@@ -27,7 +27,8 @@ from modules.ai.net import AIError, http_request
 
 STYLE = ("clean flat vector infographic illustration, plain white background, ONE centered subject with a wide "
          "empty margin on all sides (nothing touching the edges), limited palette of 3 to 4 soft pastel colors, "
-         "simple bold shapes, no clutter, any tag, sign, dial or paper is plain and completely blank")
+         "simple bold shapes, no clutter, any tag, sign, dial or paper is plain and completely blank, "
+         "buildings have plain walls with no name, sign or lettering on them")
 NEGATIVE = "no text, no letters, no numbers, no captions, no watermark, no logo"
 IMAGE_CHOICES = ("off", "pollinations", "cloudflare", "folder")
 
@@ -41,6 +42,15 @@ _SWAPS = [
     (r"\binterest[- ]rate\s+(?:dials?|gauges?|knobs?|meters?)\b", "round dial with tick marks only"),
     (r"\binterest[- ]rates?\b", "round dial"),
     (r"\b(?:tax|bank)\s+(?:forms?|documents?|papers?|bills?|returns?|statements?)\b", "coin purse"),
+    # a NAMED building gets its name painted on the front ("BANK" came out as "BARNK"): describe its shape instead
+    (r"(?<!piggy )(?<!river )\b(?:central\s+)?banks?\b(?:\s+(?:buildings?|branch(?:es)?|offices?))?",
+     "classical building with stone columns"),
+    (r"\bhospitals?\b(?:\s+buildings?)?", "building with a red cross on the roof"),
+    (r"\b(?:pharmac(?:y|ies)|drugstores?)\b", "small building with a green cross"),
+    (r"\bschools?\b(?:\s+buildings?)?", "small building with a bell tower"),
+    (r"\b(?:supermarkets?|(?:grocery|retail|corner|department)\s+stores?|storefronts?|shopfronts?|(?:shop|store)\s+windows?|shops?)\b",
+     "market stall with a striped awning"),
+    (r"\b(?:restaurants?|caf(?:e|é)s?|hotels?)\b", "small building with a striped awning"),
 ]
 _DROP = re.compile(
     r"\b(?:receipts?|invoices?|contracts?|documents?|reports?|newspapers?|books?|posters?|banners?|signs?|signboards?|"

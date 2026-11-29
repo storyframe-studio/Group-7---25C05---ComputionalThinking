@@ -6,9 +6,14 @@ Pipeline per scene (all deterministic apart from the picture itself):
   2. `make_cutout` removes the plain background (fill from the border, so white INSIDE the subject stays)
      and gives a transparent sprite plus the subject's dominant colour
   3. `compose_ai_scene` builds an `AnimatedScene` from the existing Layer / Track / LayerRenderer parts:
-     a backdrop tinted with the picture's colour, a soft glow, a shadow and the subject, which slides in from
+     a backdrop tinted with the picture's colour, a soft light glow, a shadow and the subject, which slides in from
      the side, pops, then floats and zooms slowly (Ken Burns). The Motion Planner's `energy` scales every movement,
      so the hook, the summary and important scenes are livelier.
+     The entrance is timed in SECONDS (ENTER_S) from the real scene length (`AIScene.make_renderer`), and the subject is
+     visible from the very first frame: it slides in WHILE the renderer cross-fades from the previous scene, so a cut
+     never fades to an empty stage first (no "blink" between scenes, and the first frame of the video is not empty).
+     The glow and the shadow move with the subject, and the glow is lighter than the backdrop (a soft light, not a
+     grey smudge).
   The result has the interface the renderer, `check_animation` and the report builder already use.
 
 Fallback policy "A" (agreed with the team): `collect_pictures` retries the scenes that have no picture; when some
@@ -20,7 +25,7 @@ that counts as a successful cut-out, sizes and movement amplitudes are our own c
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Optional, Sequence
 
 import numpy as np
@@ -151,25 +156,65 @@ def _backdrop(st: Style, tone: tuple, facet: str, index: int, total: int, accent
 
 
 GLOW_SCALE_MAX = 1.1             # pop 1.05 + wiggle: the glow never grows past this
+ENTER_S = 0.7                    # the subject slides in during the first 0.7 s (the cross-fade between scenes is 0.3 s)
+POP_S = 0.45                     # ... and overshoots its size at this moment
+SLIDE_PX = 160                   # how far from the centre it starts (it is already on screen at t = 0)
+START_SCALE = 0.9                # size at t = 0 (never 0: the subject is visible from the first frame)
+GLOW_ALPHA = 150
+NOMINAL_S = 8.0                  # scene length used for `layers` before the real length is known
 
 
 def _glow(tone: tuple, rx: float, ry: float) -> Image.Image:
-    """Soft elliptical glow of size 2rx x 2ry; the visible part stays inside the sprite (4 sigma margin)."""
+    """Soft elliptical light of size 2rx x 2ry, a touch of the subject's colour in near-white, so it is LIGHTER than the
+    backdrop (the old glow, 45 % colour, read as a dark smudge). The visible part stays inside the sprite (4 sigma)."""
     blur = max(5.0, ry * 0.08)
     ex, ey = max(10.0, rx - 4 * blur), max(10.0, ry - 4 * blur)
-    img = Image.new("RGBA", (int(2 * rx), int(2 * ry)), (0, 0, 0, 0))
-    ImageDraw.Draw(img).ellipse((rx - ex, ry - ey, rx + ex, ry + ey), fill=_mix(tone, WHITE, 0.45) + (150,))
+    color = _mix(tone, WHITE, 0.93)
+    # transparent pixels get the SAME colour: a blur of RGBA mixes colour channels too, and transparent BLACK
+    # around the ellipse would leave a dark grey ring at its edge (the "smudge" seen in the videos)
+    img = Image.new("RGBA", (int(2 * rx), int(2 * ry)), color + (0,))
+    ImageDraw.Draw(img).ellipse((rx - ex, ry - ey, rx + ex, ry + ey), fill=color + (GLOW_ALPHA,))
     return img.filter(ImageFilter.GaussianBlur(blur))
 
 
 def _shadow() -> Image.Image:
-    img = Image.new("RGBA", (440, 60), (0, 0, 0, 0))
+    img = Image.new("RGBA", (440, 60), (40, 44, 66, 0))                   # same colour when transparent (see _glow)
     ImageDraw.Draw(img).ellipse((20, 14, 420, 46), fill=(40, 44, 66, 90))
     return img.filter(ImageFilter.GaussianBlur(5))
 
 
+@dataclass
+class AIScene(AnimatedScene):
+    """An AnimatedScene whose layers are rebuilt for the real scene length when the renderer is made, so the
+    entrance takes ENTER_S seconds in a 5 s scene and in a 12 s scene alike."""
+    spec: dict = field(default_factory=dict, repr=False)
+
+    def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style):
+        self.layers = _ai_layers(duration_s, **self.spec)
+        return super().make_renderer(duration_s, audio_s, index, st)
+
+
+def _ai_layers(dur: float, *, sprite: Image.Image, glow: Image.Image, shadow_scale: float, cx: float, cy: float,
+               s: int, e: float) -> list[Layer]:
+    """Glow, shadow and subject of one scene. Times in seconds are turned into scene fractions for `dur`."""
+    D = max(float(dur), 2 * ENTER_S)
+    u = lambda sec: min(0.98, sec / D)
+    ue, up = u(ENTER_S), u(POP_S)
+    x_in = Track(((0.0, cx - SLIDE_PX * s), (ue, cx)))                       # glow, shadow and subject move together
+    bob = Track(join(((0.0, cy),), wiggle(cy, 6.0 * e, 3, ue, 1.0, n=8)), ease=False)
+    zoom = Track(((0.0, START_SCALE), (up, 1.06), (ue, 1.0), (1.0, 1.045 + 0.02 * e)))
+    return [
+        Layer("glow", glow, x_in, hold(cy),
+              scale=Track(join(((0.0, 0.92), (ue, 1.0)), wiggle(1.0, 0.04 * e, 3, ue + 0.02, 1.0, n=8))),
+              alpha=Track(((0.0, 0.35), (u(0.35), 1.0))), z=1),
+        Layer("shadow", _shadow(), x_in, hold(FLOOR_Y + 6), scale=hold(shadow_scale),
+              alpha=Track(((0.0, 0.6), (u(0.3), 1.0))), z=2),
+        Layer("picture", sprite, x_in, bob, scale=zoom, z=3),
+    ]
+
+
 def compose_ai_scene(scene: Scene, claim_text: str, art: Image.Image, st: Style = Style(), index: int = 0,
-                     total: int = 1) -> AnimatedScene:
+                     total: int = 1) -> AIScene:
     """Animated scene from one AI picture. Raises ValueError for a position outside the video (like the planner)."""
     plan = replace(plan_motion(scene, index, total), pose="", prop="ai_picture")
     cut = make_cutout(art)
@@ -182,21 +227,12 @@ def compose_ai_scene(scene: Scene, claim_text: str, art: Image.Image, st: Style 
 
     glow_ry = max(40.0, min(230.0, (SUB_TOP - 4 - cy) / GLOW_SCALE_MAX))   # stays above the subtitle band
     glow_rx = min(420.0, w * 0.6 + 80)
-
-    x_in = Track(((0.0, cx - 300 * s), (0.22, cx)))
-    bob = Track(join(((0.0, cy),), wiggle(cy, 6.0 * e, 3, 0.22, 1.0, n=8)), ease=False)
-    zoom = Track(join(pop(0.03, 0.22, 1.12), ((1.0, 1.045 + 0.02 * e),)))
-    layers = [
-        Layer("glow", _glow(cut.tone, glow_rx, glow_ry), hold(cx), hold(cy),
-              scale=Track(join(pop(0.02, 0.25, 1.05), wiggle(1.0, 0.04 * e, 3, 0.3, 1.0, n=8))),
-              alpha=Track(fade(0.02, 0.15)), z=1),
-        Layer("shadow", _shadow(), x_in, hold(FLOOR_Y + 6), scale=hold(min(1.2, max(0.5, w / 440))),
-              alpha=Track(fade(0.03, 0.14)), z=2),
-        Layer("picture", sp, x_in, bob, scale=zoom, alpha=Track(fade(0.03, 0.12)), z=3),
-    ]
+    spec = dict(sprite=sp, glow=_glow(cut.tone, glow_rx, glow_ry), shadow_scale=min(1.2, max(0.5, w / 440)),
+                cx=cx, cy=cy, s=s, e=e)
     warnings = [f"scene {scene.scene_id}: {cut.note}"] if cut.note else []
-    return AnimatedScene(scene_id=scene.scene_id, plan=plan, base=base, layers=layers, claim_text=claim_text,
-                         layout="cutout:ai_picture", requested_layout=scene.layout, warnings=warnings)
+    return AIScene(scene_id=scene.scene_id, plan=plan, base=base, layers=_ai_layers(NOMINAL_S, **spec),
+                   claim_text=claim_text, layout="cutout:ai_picture", requested_layout=scene.layout, warnings=warnings,
+                   spec=spec)
 
 
 def compose_ai_scenes(scenes: Sequence[Scene], pictures: Mapping[int, Image.Image], st: Style = Style()) -> dict:

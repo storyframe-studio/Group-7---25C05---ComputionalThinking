@@ -49,7 +49,9 @@ Rules:
   The picture generator PRINTS every word it reads onto the objects, so the description must not contain objects that
   carry writing (price tags, signs, labels, documents, forms, receipts, calendars, books, screens, charts, dials with
   words, banknotes) nor words such as price, tax, rate, percent, and never a digit or a currency symbol. Use coins,
-  baskets, shops, buildings, gears, scales, plants and arrows instead."""
+  baskets, market stalls, buildings, gears, scales, plants and arrows instead. Never name what a building is
+  (bank, school, hospital, shop, hotel): the generator paints that word on its front. Describe its shape instead
+  (a building with stone columns, a small building with a bell tower)."""
 
 _RULE_REF = ('- The claim MUST be a sentence of the reference text, copied or only trimmed. Never add a fact, a number '
              'or a word that is not in the reference text.')

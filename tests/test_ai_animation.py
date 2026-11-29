@@ -195,3 +195,34 @@ def test_animation_without_ai_is_unchanged():
     voice, engine = _engine()
     res = make_video(REQUEST, get_sample_claims("sleep"), "unused.mp4", engine=engine, voice=voice, render=False)
     assert res.ok and "ai_images" not in res.report and "visual_engine" in res.report
+
+
+def test_the_subject_is_visible_from_the_first_frame_and_cuts_do_not_blink():
+    """Regression: a scene started on an empty stage, so every cross-fade dipped to nothing before the next picture."""
+    cs = compose_ai_scene(scene(2), "c", subject_picture(), ST, 2, 6)
+    r = cs.make_renderer(9.0, 9.0, 2, ST)
+    empty = np.asarray(cs.base).astype(int)
+    h = ST.size[1] - ST.sub_h
+    for t in (0.0, 0.1, 0.25):                                         # inside the 0.3 s cross-fade
+        diff = np.abs(r.frame(t).astype(int)[:h] - empty[:h]).max(axis=2)
+        assert (diff > 40).mean() > 0.03                                # the subject is clearly on screen
+
+
+def test_entrance_takes_the_same_seconds_in_short_and_long_scenes():
+    from modules.video.ai_animation import ENTER_S
+    for dur in (5.0, 12.0):
+        cs = compose_ai_scene(scene(1), "c", subject_picture(), ST, 1, 6)
+        cs.make_renderer(dur, dur, 1, ST)
+        pic = next(l for l in cs.layers if l.name == "picture")
+        assert pic.x(ENTER_S / dur) == pytest.approx(640) and pic.x(0.0) != pytest.approx(640)
+
+
+def test_glow_and_shadow_move_with_the_subject_and_the_glow_has_no_dark_edge():
+    cs = compose_ai_scene(scene(1), "c", subject_picture(), ST, 1, 6)
+    cs.make_renderer(8.0, 8.0, 1, ST)
+    by = {l.name: l for l in cs.layers}
+    for u in (0.0, 0.03, 0.06, 0.5):
+        assert by["glow"].x(u) == by["picture"].x(u) == by["shadow"].x(u)
+    g = np.asarray(by["glow"].sprite).astype(int)
+    seen = g[g[:, :, 3] > 3][:, :3]                                     # every visible glow pixel is near-white
+    assert seen.min() > 200
