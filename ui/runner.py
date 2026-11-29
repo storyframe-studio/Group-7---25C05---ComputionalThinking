@@ -11,6 +11,7 @@ the backend (make_video stops with a clear message), so the UI does not offer it
 from __future__ import annotations
 
 import importlib.util
+import os
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -72,7 +73,13 @@ def edge_installed() -> bool:
 
 
 def default_engine() -> str:
-    """The voice engine preselected: the offline system voice when installed, otherwise silent. Never online."""
+    """The voice engine preselected: the offline system voice when installed, otherwise silent.
+
+    A server can choose another default with STORYFRAME_DEFAULT_ENGINE (silent / system / edge), e.g. "edge" on
+    Streamlit Cloud, where Linux has no system voice. Edge still needs the user's "sent to an online service" tick."""
+    forced = os.environ.get("STORYFRAME_DEFAULT_ENGINE", "").strip().lower()
+    if forced in ENGINES:
+        return forced
     return "system" if system_voice_installed() else "silent"
 
 

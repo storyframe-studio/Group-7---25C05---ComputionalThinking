@@ -11,6 +11,23 @@ import streamlit as st
 
 st.set_page_config(page_title="StoryFrame Studio", page_icon="🎬", layout="wide", initial_sidebar_state="expanded")
 
+
+def _secrets_to_env() -> None:
+    """On a server (Streamlit Community Cloud) the API keys live in the platform's Secrets box, not in Windows
+    environment variables. The AI modules read os.environ, so copy the top-level secrets there once.
+    A variable that is already set wins (local runs keep working); no secrets file at all is fine."""
+    import os
+    try:
+        items = dict(st.secrets)
+    except Exception:                       # no .streamlit/secrets.toml locally: nothing to copy
+        return
+    for key, value in items.items():
+        if isinstance(value, (str, int, float, bool)) and not os.environ.get(key):
+            os.environ[key] = str(value)
+
+
+_secrets_to_env()
+
 from ui import runner, widgets                                   # noqa: E402  (after set_page_config)
 from ui import state as S                                        # noqa: E402
 from ui.theme import inject_theme                                # noqa: E402
