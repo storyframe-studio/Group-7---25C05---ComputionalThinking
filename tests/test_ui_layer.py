@@ -289,3 +289,27 @@ def test_wizard_stepper_does_not_reuse_the_progress_trackers_class_names():
     assert 'class="sf-steps"' in tracker and 'class="sf-step running"' in tracker
     assert ".sf-wiz-step" in CSS and ".sf-wiz{" in CSS
     assert ".sf-steps{display:flex;align-items:center" not in CSS          # the old wizard rule that bent the tracker
+
+
+# ------------------------------------------------------------------ Budget Validation in the UI layer
+def test_budget_bounds_come_from_the_real_plan_and_agree_with_the_router():
+    from modules.budget_validation import BudgetStatus, validate_budget
+    lo, hi = runner.budget_bounds("Why do we need sleep", "", "", "demo", "sleep", "INFOGRAPHIC", 90, "en-jenny", 1.0)
+    assert 0 < lo <= hi
+    # the boundary the user sees is the boundary the whole pipeline enforces
+    below = runner.estimate_plan("Why do we need sleep", "", "", "demo", "sleep", "INFOGRAPHIC", 90, lo - 1, "en-jenny", 1.0)
+    at_min = runner.estimate_plan("Why do we need sleep", "", "", "demo", "sleep", "INFOGRAPHIC", 90, lo, "en-jenny", 1.0)
+    assert validate_budget(lo - 1, min_cost=lo, max_cost=hi).status == BudgetStatus.BELOW_MINIMUM
+    assert A.estimate_from_facts(below)["can_start"] is False and A.estimate_from_facts(at_min)["can_start"] is True
+
+
+def test_budget_bounds_are_none_without_claims():
+    assert runner.budget_bounds("Why do we need sleep", "", "", "text", None, "INFOGRAPHIC", 90, "en-jenny", 1.0) is None
+
+
+def test_generate_refuses_an_invalid_budget_before_doing_any_work():
+    p = runner.GenParams(topic="t", instructions="", reference="", source="demo", pack="sleep", fmt="INFOGRAPHIC", t_target=90,
+                         budget=0, voice_id="en-jenny", speed=1.0, engine_kind="silent", allow_online=False, subtitles="off",
+                         topic_aware=True, language="en")
+    out = runner.generate(p)
+    assert not out.ok and out.error.startswith("Budget:")

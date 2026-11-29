@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import importlib.util
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Optional
 
+from core.config import PROFILES
 from core.models import OutputFormat
+from modules.budget_validation import cost_bounds, parse_budget
 from modules.pipeline.pipeline import run_pipeline
 from modules.pipeline.sample_claims import TOPIC_LABELS, get_sample_claims, pack_language, topic_keys
 from modules.providers import edge_tts_provider as tts_engine
@@ -157,6 +159,26 @@ def estimate_plan(topic: str, instructions: str, reference: str, source: str, pa
     return facts_from_pipeline(pr, len(claims))
 
 
+def budget_bounds(topic: str, instructions: str, reference: str, source: str, pack: Optional[str], fmt_value: str,
+                  t_target: int, voice_id: str, speed: float) -> Optional[tuple[int, int]]:
+    """(cheapest plan, best plan) in credits for this request, from a planning pass with the automatic budget.
+
+    Feeds the Budget Validation module. None when no plan can be built yet (no claims, Router stop, too few scenes):
+    the caller then validates the typed number only and the Router checks the minimum later."""
+    lib, _ = load_voices()
+    claims = build_claims(source, pack, reference)
+    if not claims:
+        return None
+    req = Request(topic=request_text(topic, instructions), reference_text=reference if source == "text" else "",
+                  output_format=OutputFormat(fmt_value), t_target=int(t_target), budget=None)
+    pr = run_pipeline(req, claims, voice=lib.get(voice_id), voice_speed=float(speed), unavailable_modes=UNAVAILABLE_MODES)
+    if pr.optimize is None or pr.decision is None or pr.decision.fmt is None:      # stopped before the budget stage
+        return None
+    profile = PROFILES[pr.decision.fmt]
+    profile = replace(profile, allowed_modes=tuple(m for m in profile.allowed_modes if m not in UNAVAILABLE_MODES))
+    return cost_bounds(pr.scenes, profile)
+
+
 # ---------------------------------------------------------------------------------------- generation
 @dataclass
 class GenParams:
@@ -227,6 +249,8 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
              on_stage: Optional[Callable[[str, str, str], None]] = None) -> Outcome:
     """Build the video with the existing `make_video` (the same call the original page made)."""
     t0 = time.time()
+    if p.budget is not None and parse_budget(p.budget).value is None:           # Budget Validation, stage 1 (never trust the UI)
+        return Outcome(False, error=f"Budget: {parse_budget(p.budget).message}")
     lib, _ = load_voices()
     voice = lib.get(p.voice_id)
     try:
@@ -285,5 +309,5 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
                    silent=silent, seconds=time.time() - t0)
 
 
-__all__ = ["ENGINES", "SUBTITLE_MODES", "BUILT_FORMATS", "GenParams", "Outcome", "estimate_plan", "generate", "load_voices",
+__all__ = ["ENGINES", "SUBTITLE_MODES", "BUILT_FORMATS", "GenParams", "Outcome", "estimate_plan", "budget_bounds", "generate", "load_voices",
            "ffmpeg_ok", "SPEED_MIN", "SPEED_MAX", "Path"]

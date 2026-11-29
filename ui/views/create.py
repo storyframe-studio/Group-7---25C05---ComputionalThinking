@@ -2,6 +2,9 @@
 
     1. Your question (+ optional related material)  ->  2. Format  ->  3. Voice  ->  4. Budget (+ Create)
 
+The budget the user types is validated by modules/budget_validation (a number, within the limits, above the cheapest
+plan) and, when it looks tight or wasteful, must be confirmed before Create Video is enabled.
+
 Everything that is not one of these four answers has a sensible default and lives under
 "More options" on the last step: duration, subtitles, speaking speed, voice engine, topic-aware visuals,
 extra instructions. The language is not asked: it is detected from the content (also Vietnamese typed without
@@ -15,6 +18,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from modules.budget_validation import (BudgetStatus, MAX_BUDGET, can_proceed, confirmation_prompt, parse_budget,
+                                       suggestions, validate_budget)
 from modules.video.render import QUALITY_PROFILES
 from modules.voice_library.language import detect_language
 from modules.voice_library.library import LANGUAGES
@@ -139,13 +144,36 @@ def _clear_upload() -> None:
     st.session_state["research_info"] = None
 
 
+def _on_budget_text() -> None:
+    S.sync("budget_text")
+    st.session_state["budget_confirmed"] = ""             # a new number is a new decision
+
+
+def _pick_budget(value: int) -> None:
+    S.put("budget_text", str(value))
+    st.session_state["budget_confirmed"] = ""
+
+
+def _on_budget_confirm(token: str) -> None:
+    ss = st.session_state
+    ss["budget_confirmed"] = token if ss["w_budget_confirm"] else ""
+
+
+def _on_auto_budget() -> None:
+    S.sync("auto_budget")
+    st.session_state["budget_confirmed"] = ""
+
+
 def _start() -> None:
     ss = st.session_state
     lang = ss["language"]
+    budget = None if ss["auto_budget"] else parse_budget(ss["budget_text"]).value
+    if not ss["auto_budget"] and budget is None:           # the button is disabled in this case; never start on a bad budget
+        return
     ss["job"] = runner.GenParams(
         topic=ss["topic"], instructions=ss["instructions"], reference=ss["reference"], source=ss["source"],
         pack=ss["pack"] if ss["source"] == "demo" else None, fmt=ss["fmt"], t_target=int(ss["duration"]),
-        budget=None if ss["auto_budget"] else int(ss["budget"]), voice_id=ss[f"voice_{lang}"], speed=float(ss["speed"]),
+        budget=budget, voice_id=ss[f"voice_{lang}"], speed=float(ss["speed"]),
         engine_kind=ss["engine"], allow_online=bool(ss["allow_online"]), subtitles=ss["subtitles"],
         topic_aware=bool(ss["topic_aware"]), language=lang, quality=ss["quality"],
         ai_read=ss["ai_read"], ai_image=ss["ai_image"], ai_online=bool(ss["ai_online"]), ai_folder=ss["ai_folder"].strip(),
@@ -160,6 +188,11 @@ def _start() -> None:
 @st.cache_data(show_spinner=False, max_entries=64)
 def _cached_estimate(*args):
     return runner.estimate_plan(*args)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _cached_bounds(*args):
+    return runner.budget_bounds(*args)
 
 
 # --------------------------------------------------------------------------------------------- helpers
@@ -348,16 +381,54 @@ def _step_voice(ctx: dict) -> None:
     _nav(3, can_next=bool(current))
 
 
+def _budget_input(ctx: dict):
+    """Manual budget: the user types it, modules/budget_validation checks it, and a tight or wasteful budget must be
+    confirmed. Returns the BudgetCheck (the caller decides whether Create Video is enabled)."""
+    ss = st.session_state
+    lang = ss["language"]
+    st.text_input("Your budget (credits)", key=S.seed("budget_text"), on_change=_on_budget_text, placeholder="e.g. 60",
+                  help=f"A whole number of credits from 1 to {MAX_BUDGET:,}. It is the most the plan may spend; the Budget "
+                       "Optimizer never goes above it.")
+    bounds = None
+    if ss["topic"].strip() and ctx["claims"]:
+        bounds = _cached_bounds(ss["topic"], ss["instructions"], ss["reference"], ss["source"], ss["pack"], ss["fmt"],
+                                int(ss["duration"]), ss[f"voice_{lang}"], float(ss["speed"]))
+    lo, hi = bounds if bounds else (None, None)
+    check = validate_budget(ss["budget_text"], min_cost=lo, max_cost=hi)
+    if bounds:
+        st.caption(f"For this video: cheapest plan {lo} credits · recommended {check.recommended} · best plan {hi}.")
+    else:
+        st.caption("The cheapest plan for this video is not known yet; the budget is checked again when the video is planned.")
+
+    if check.status == BudgetStatus.INVALID_INPUT:
+        empty = "EMPTY" in check.codes
+        html(C.alert("info" if empty else "err", "Type your budget" if empty else "This budget cannot be used", check.messages[0]))
+    elif check.status == BudgetStatus.BELOW_MINIMUM:
+        html(C.alert("err", "Budget too low", check.messages[0]))
+
+    picks = [(label, v) for label, v in suggestions(check) if v != check.value] if check.status != BudgetStatus.VALID else []
+    if picks:
+        for col, (label, v) in zip(st.columns(len(picks) + 1), picks):
+            with col:
+                btn(f"{label}: {v}", key=f"budget_pick_{v}", on_click=_pick_budget, args=(v,))
+
+    prompt = confirmation_prompt(check)
+    if prompt is not None:
+        html(C.alert("warn", prompt.title, prompt.text))
+        ss["w_budget_confirm"] = ss["budget_confirmed"] == check.token       # a confirmation only counts for this exact budget
+        st.checkbox(prompt.checkbox_label, key="w_budget_confirm", on_change=_on_budget_confirm, args=(check.token,))
+    return check
+
+
 def _step_budget(ctx: dict) -> None:
     ss = st.session_state
     lang = ss["language"]
     html(C.heading("Set your budget", "Credits are planning units, not money. The cost is shown before anything is made."))
-    st.radio("Budget", [True, False], key=S.seed("auto_budget"), on_change=S.sync, args=("auto_budget",), horizontal=True,
+    st.radio("Budget", [True, False], key=S.seed("auto_budget"), on_change=_on_auto_budget, horizontal=True,
              label_visibility="collapsed",
              format_func=lambda auto: "Automatic (recommended)" if auto else "I will set the maximum",
              help="Automatic = twice the cheapest plan that works, so there is room for the best render modes.")
-    if not ss["auto_budget"]:
-        st.number_input("Maximum credits", 1, 1000, key=S.seed("budget"), on_change=S.sync, args=("budget",), step=1)
+    check = _budget_input(ctx) if not ss["auto_budget"] else None
 
     with st.expander("More options (video quality, duration, subtitles, speed, voice engine)"):
         st.radio("Video quality", list(runner.QUALITY_LABELS), key=S.seed("quality"), on_change=S.sync, args=("quality",), horizontal=True,
@@ -413,10 +484,13 @@ def _step_budget(ctx: dict) -> None:
 
     msgs = _validate(ctx, final=True)
     facts = None
-    if ss["topic"].strip() and ctx["claims"]:
+    if ss["topic"].strip() and ctx["claims"] and (check is None or check.value is not None):
         facts = _cached_estimate(ss["topic"], ss["instructions"], ss["reference"], ss["source"], ss["pack"], ss["fmt"], int(ss["duration"]),
-                                 None if ss["auto_budget"] else int(ss["budget"]), ss[f"voice_{lang}"], float(ss["speed"]))
+                                 None if check is None else check.value, ss[f"voice_{lang}"], float(ss["speed"]))
     est = estimate_from_facts(facts)
+    if check is not None and check.value is None:
+        est = {"status_key": "pending", "status_text": "Enter a valid budget", "can_start": False, "blocking": False,
+               "messages": ["The cost is shown as soon as the budget above is valid."]}
     if facts is None and ss["topic"].strip() and ss["ai_read"] != "off" and ss["source"] == "text" and not ss["reference"].strip():
         est = {"status_key": "pending", "status_text": "Estimated after the AI reads your topic", "can_start": True,
                "blocking": False, "messages": ["The cost is planned after the AI has written the claims."]}
@@ -424,11 +498,15 @@ def _step_budget(ctx: dict) -> None:
     voice = ctx["lib"].get(ss[f"voice_{lang}"])
     mood = ctx["cast"].label if ss["auto_voice"] else "Voice picked by you"
     html(C.badges([(short_title(ss["topic"], 48) or "—", "accent"), (ss["fmt"].title(), "info"), (voice.name, "neutral"), (mood, "neutral"),
-                   (f"{int(ss['duration'])} s", "neutral"), (runner.QUALITY_LABELS[ss["quality"]], "neutral")]))
+                   (f"{int(ss['duration'])} s", "neutral"), (runner.QUALITY_LABELS[ss["quality"]], "neutral"),
+                   ("Automatic budget" if check is None else f"{check.value} credits" if check.value else "No budget yet", "neutral")]))
     html(C.budget_card(est))
     _alerts(msgs)
-    blocked = has_blocking(msgs) or not est.get("can_start")
-    why = "Fix the messages above first." if has_blocking(msgs) else ("Resolve the cost estimate message first." if not est.get("can_start") else None)
+    budget_ok = check is None or can_proceed(check, ss["budget_confirmed"])
+    blocked = has_blocking(msgs) or not est.get("can_start") or not budget_ok
+    why = ("Fix the messages above first." if has_blocking(msgs) else
+           "Fix or confirm the budget first." if not budget_ok else
+           "Resolve the cost estimate message first." if not est.get("can_start") else None)
     st.write("")
     left, right = st.columns([1, 2])
     with left:
