@@ -39,8 +39,7 @@ ENGINE_HELP = {"silent": "No sound. Timing follows a words-per-minute rule. Work
                "system": "Your operating system's voice (needs pyttsx3). Works offline.",
                "edge": "Natural neural voices (needs edge-tts). ONLINE: the narration text is sent to a Microsoft service."}
 SUBTITLE_MODES = {"burn": "On the video", "track": "Separate track", "off": "Off"}
-SUBTITLE_HELP = {"burn": "Burned into the picture. The .srt file is saved next to the video. No extra track in the file, "
-                         "so players never show the lines twice.",
+SUBTITLE_HELP = {"burn": "Burned into the picture and also saved as a track.",
                  "track": "Not drawn on the picture; a subtitle track in the file that players can switch on.",
                  "off": "Not in the video. The .srt file is still saved next to it."}
 QUALITY_LABELS = {k: f"{q.label} · {q.size[1]}p" for k, q in QUALITY_PROFILES.items()}
@@ -141,15 +140,29 @@ def cast_voice(lib: VoiceLibrary, language: str, topic: str, texts: list, instru
     return _cast(lib, language, topic, list(texts), instructions)
 
 
-def research(question: str, instructions: str, kind: str, t_target: float, language: Optional[str] = None):
-    """REASON step (modules/reason): reference text written by a free online LLM. Never raises."""
+def output_cache(enabled: bool = True):
+    """The Output Cache / Reuse Manager of the app (outputs/output_cache/, git-ignored); None when switched off."""
+    if not enabled:
+        return None
+    from modules.output_cache import OutputCacheManager
+    return OutputCacheManager(storage.videos_dir().parent / "output_cache")
+
+
+def research(question: str, instructions: str, kind: str, t_target: float, language: Optional[str] = None,
+             use_cache: bool = True):
+    """REASON step (modules/reason): reference text written by a free online LLM. Never raises.
+
+    With `use_cache` the same question asked again (other format, other wording) gets the stored text instead of a new
+    AI call; the provider then reads '<name> (cache)'."""
     from modules.ai.llm import make_llm
-    from modules.reason import ResearchResult, research_topic
+    from modules.output_cache import research_with_cache
+    from modules.reason import ResearchResult
     try:
         llm = make_llm(kind)
     except Exception as exc:                                    # no Gemini key, unknown provider, ...
         return ResearchResult(False, language=language or "en", error=str(exc))
-    return research_topic(question, llm, instructions=instructions, language=language, t_target_s=t_target)
+    return research_with_cache(output_cache(use_cache), question, llm, instructions=instructions, language=language,
+                               t_target_s=t_target)
 
 
 # ------------------------------------------------------------------------------------------ estimate
@@ -214,6 +227,7 @@ class GenParams:
     voice_mood: str = ""                   # mood chosen by voice casting ("" = the user picked the voice)
     ai_director: str = "off"               # off | auto | pollinations | gemini: an LLM chooses the stick figure's gestures (ANIMATION)
     content_origin: str = "user"           # "ai": the reference text was written by the REASON step (not verified)
+    use_cache: bool = True                 # Output Cache: reuse the claims of an earlier request for the same topic
 
 
 @dataclass
@@ -288,7 +302,8 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
             ai = prepare_ai(text, p.reference if p.source == "text" else "", claims, read_kind=p.ai_read,
                             image_kind=p.ai_image,
                             folder=Path(p.ai_folder) if p.ai_folder else None, allow_online=p.ai_online,
-                            n_scenes=claims_for_duration(p.t_target), cache_dir=storage.videos_dir().parent / "ai_cache")
+                            n_scenes=claims_for_duration(p.t_target), cache_dir=storage.videos_dir().parent / "ai_cache",
+                            cache=output_cache(p.use_cache))
         except AIError as exc:
             return Outcome(False, error=f"AI: {exc}")
         if ai.claims:
@@ -304,7 +319,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
     res = make_video(text, claims, out, engine=engine, voice=voice, speed=p.speed,
                      reference_text=p.reference if p.source == "text" else "", t_target=p.t_target, budget=p.budget,
                      output_format=OutputFormat(p.fmt), burn_subtitles=p.subtitles == "burn",
-                     soft_subtitles=p.subtitles == "track", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
+                     soft_subtitles=p.subtitles != "off", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director)
     facts = facts_from_pipeline(res.pipeline, len(claims))

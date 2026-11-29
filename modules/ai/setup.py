@@ -19,18 +19,27 @@ class AIPlan:
     art: Optional[ArtService] = None
     read: Optional[ReadResult] = None
     notes: list = field(default_factory=list)
+    cache: Optional[object] = None                # output cache Lookup of the AI read (None: no cache was used)
 
 
 def prepare_ai(request: str, reference: str, claims: Optional[list], *, read_kind: str = "off", image_kind: str = "off",
                folder: Optional[Path] = None, allow_online: bool = False, n_scenes: int = 14,
-               cache_dir: Optional[Path] = None) -> AIPlan:
-    """Raises AIError when the user did not confirm online use or a provider cannot start."""
+               cache_dir: Optional[Path] = None, cache=None) -> AIPlan:
+    """Raises AIError when the user did not confirm online use or a provider cannot start.
+
+    `cache`: an OutputCacheManager (modules/output_cache). When given, the same topic asked again (any format, other
+    wording) reuses the stored claims instead of calling the AI reader again. None = exactly the behaviour without it."""
     online = read_kind in ("auto", "pollinations", "gemini") or image_kind in ("pollinations", "cloudflare")
     if online and not allow_online:
         raise AIError("this AI option sends your text to an online service: confirm it first (--allow-online)")
     plan = AIPlan()
     if read_kind != "off":
-        plan.read = read_input(request, reference, make_llm(read_kind), n_scenes)
+        llm = make_llm(read_kind)
+        if cache is not None:
+            from modules.output_cache.reuse import read_with_cache
+            plan.read, plan.cache = read_with_cache(cache, request, reference, llm, n_scenes, reader=read_input)
+        else:
+            plan.read = read_input(request, reference, llm, n_scenes)
         plan.notes += plan.read.notes
         if plan.read.claims:
             plan.claims, plan.visuals = plan.read.claims, plan.read.visuals

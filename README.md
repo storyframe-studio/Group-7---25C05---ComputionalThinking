@@ -11,6 +11,7 @@
     python -m modules.pipeline.cli "Tạo video infographic 90 giây về giấc ngủ" --topic sleep_vi --voice vi-hoaimy
     python -m modules.voice_library.cli [--language vi] [--check]   # list voices / verify them on the TTS engine
     python -m evaluation.visual_engine_benchmark     # -> outputs/visual_engine_benchmark.csv (Topic-aware Visual Engine)
+    python -m evaluation.cache_benchmark [--sweep]   # -> outputs/cache_benchmark.csv (Output Cache / Reuse Manager)
     python -m streamlit run app.py              # StoryFrame Studio workspace (new UI, see "The workspace" below)
     python -m evaluation.measure_tts --make-manifest   # real TTS measurement workflow, see docs/team-brief-next-steps.md
 
@@ -69,6 +70,7 @@ features: `docs/ui-redesign.md`.
 | ui/ + app.py | "Dark Premium AI Studio" workspace: prompt composer, configuration panel, generation progress, Video Studio (docs/ui-redesign.md) |
 | modules/visual_engine | Topic-aware Visual Engine for ANIMATION: topic analysis, per-domain kits, content-aware motion, word-level sync, quality checks (docs/topic-aware-visual-engine.md) |
 | modules/reason | REASON v1: a free online LLM writes reference text from a bare question; format/language/no-number checks, user review (docs/reason-step.md). Not verified against sources |
+| modules/output_cache | Output Cache / Reuse Manager: the same question in another format reuses the stored AI claims (and REASON text); v0-v3 matching + 43 labelled cases + guards (docs/output-cache.md, docs/iteration-log-cache.md). Token savings NOT measured; labels not yet reviewed by the team |
 | narration script generator, real providers, verified REASON (sources) | TODO |
 
 ## AI integration (free, optional) – INFOGRAPHIC

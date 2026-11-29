@@ -391,6 +391,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--ai-image", choices=["off", "pollinations", "cloudflare", "folder"], default="off",
                     help="AI picture of each claim (INFOGRAPHIC). pollinations = free, online (1 image / 45 s); cloudflare = free 10,000 neurons/day, needs CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN; folder = pictures you made by hand "
                          "in Google Flow / ImageFX named <claim_id>.png (see --ai-folder)")
+    ap.add_argument("--no-cache", action="store_true",
+                    help="do not reuse claims of an earlier request for the same topic (outputs/output_cache/)")
     ap.add_argument("--ai-folder", type=Path, default=None, help="folder for --ai-image folder, and where the prompt kit is written")
     ap.add_argument("--export-kit", action="store_true", help="write prompts.md/json (one prompt per scene) to --ai-folder and stop")
     ap.add_argument("--no-visual-engine", action="store_true", help="ANIMATION: use the generic stick-figure animation")
@@ -421,12 +423,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         import re
         from modules.ai.reader import claims_for_duration
         from modules.ai.setup import prepare_ai, write_kit
+        from modules.output_cache import OutputCacheManager
+        cache = None if a.no_cache else OutputCacheManager()
         m = re.search(r"(\d{2,3})\s*[- ]?\s*(?:second|sec|s\b|giây)", a.request, re.I)
         seconds = min(120, max(60, int(m.group(1)))) if m else 90          # the duration the Router will read from the request
         try:
             ai = prepare_ai(a.request, reference if not a.pack else "", claims, read_kind=a.ai_read,
                             image_kind=a.ai_image, folder=a.ai_folder, allow_online=a.allow_online,
-                            n_scenes=claims_for_duration(seconds))
+                            n_scenes=claims_for_duration(seconds), cache=cache)
         except AIError as exc:
             print(f"AI error: {exc}", file=sys.stderr)
             return 2
