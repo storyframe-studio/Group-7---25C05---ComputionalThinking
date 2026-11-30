@@ -24,7 +24,7 @@ POOLS: dict[str, tuple[str, ...]] = {
     "space": ("planet", "rocket", "moon", "star", "earth"),
     "weather": ("cloud", "building", "flood", "drop", "earth"),
     "tech": ("chip", "signal", "bars_up", "rocket", "book"),
-    "generic": ("bulb", "book", "bars_up", "clock", "brain"),
+    "generic": ("bulb", "book", "bars_up", "clock", "brain", "sprout", "tree", "heart", "signal"),
 }
 # (gradient top, gradient bottom, ground colour, dark?)  -- dark backdrops use light header text
 LOOK = {

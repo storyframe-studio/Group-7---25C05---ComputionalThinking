@@ -38,6 +38,7 @@ POSE_BY_PATTERN = {
 DEFAULT_PROP, DEFAULT_POSE = "bubble", "point"
 HIGH_IMPORTANCE = 0.75
 ENERGY_HIGH, ENERGY_NORMAL = 1.4, 1.0
+ENTER_EVERY = 4              # the figure WALKS IN on the hook and on every 4th scene; the others start already standing
 
 PROPS = ("cause_effect", "bars", "steps", "chart", "bulb", "bubble")
 POSES = ("wave", "point", "think", "shrug")
@@ -51,6 +52,7 @@ class MotionPlan:
     prop: str
     energy: float
     mirror: bool
+    enter: str = "walk"       # "walk" (walks in) | "stand" (already there, starts talking)
 
 
 def plan_motion(scene: Scene, index: int, total: int) -> MotionPlan:
@@ -62,4 +64,5 @@ def plan_motion(scene: Scene, index: int, total: int) -> MotionPlan:
     prop = PROP_BY_PATTERN.get(scene.explain_pattern, DEFAULT_PROP)
     lively = role != "body" or scene.importance >= HIGH_IMPORTANCE
     return MotionPlan(scene_id=scene.scene_id, role=role, pose=pose, prop=prop,
-                      energy=ENERGY_HIGH if lively else ENERGY_NORMAL, mirror=index % 2 == 1)
+                      energy=ENERGY_HIGH if lively else ENERGY_NORMAL, mirror=index % 2 == 1,
+                      enter="walk" if index % ENTER_EVERY == 0 else "stand")

@@ -183,7 +183,7 @@ class TopicScene:
                           accent=self.accent, accent2=self.accent2, energy=self.plan.energy)
             layers += character_layers(stage, self.plan.pose, role=self.plan.role, narration=self.narration,
                                        audio_s=min(audio_s, duration_s), directions=self.directions, clips=self.clips,
-                                       hat=hat_for(self.domain), shadow=FIGURE_SHADOW)
+                                       hat=hat_for(self.domain), shadow=FIGURE_SHADOW, enter=self.plan.enter)
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
         return layers
@@ -210,7 +210,7 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent)
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
-                      prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror)
+                      prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
     base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent, art=backdrop, variant=variant)
     if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it

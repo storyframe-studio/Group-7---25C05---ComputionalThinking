@@ -128,7 +128,7 @@ def test_layer_with_directions_uses_them_and_script_still_wins():
 # ------------------------------------------------------------------ wiring
 def test_topic_scene_passes_the_directions_to_its_figure():
     prof = analyse_topic("sleep", ["Sleep helps the brain."])
-    ts = compose_topic_scene(sc(0), NARR, prof, ST, 1, 6, directions=[("surprised", 0), ("idea", 4)])
+    ts = compose_topic_scene(sc(0), NARR, prof, ST, 4, 6, directions=[("surprised", 0), ("idea", 4)])
     fig = next(l for l in ts.build_layers(8.0, 7.0, ST) if l.name == "stickman")
     assert [b.action for b in fig.beats(8.0)] == ["walk", "surprised", "idea"]
 

@@ -39,9 +39,14 @@ Rules:
 - Write in {language}, whatever language the instructions are in.
 - Give {n_lo} to {n_hi} sentences, in the order a good explainer tells them: 1-2 "hook" sentences that make the
   question concrete, then "explain" sentences (causes, mechanism, consequences; each one new idea), 2-3 "example"
-  sentences (an everyday example or an analogy a teenager understands), and 1-2 "summary" sentences.
-- Each "text" is ONE complete sentence of {lo_w}-{hi_w} words (aim for about 16). No lists, no headings, no questions
+  sentences (a concrete everyday scene with a person, a place and something they do or notice, or a vivid analogy a
+  teenager understands; show it, do not just state it), and 1-2 "summary" sentences.
+- Each "text" is ONE complete sentence of {lo_w}-{hi_w} words (about 16 on average). Vary the length on purpose, some
+  short and punchy, some longer, and vary how sentences begin: never start two sentences in a row with the same word or
+  linking phrase, and avoid filler openers such as "Furthermore" or "Ngoài ra". No lists, no headings, no questions
   except possibly the first hook.
+- Where an idea can be pictured, name the concrete thing a viewer would see (a clock, a seed, a basket, a book) instead of
+  an abstract noun, because the video draws the objects that the sentence names.
 - Only well-established, widely accepted knowledge. Never write a digit, a statistic, a year, a percentage, a study,
   a quote or the name of a real person or company. Prefer cause-and-effect explanations.
 - If the question rests on a doubtful or exaggerated premise (e.g. "always", "everyone"), say so politely in one

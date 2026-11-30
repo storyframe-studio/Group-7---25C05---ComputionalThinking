@@ -24,7 +24,7 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
     "bed": (("sleep",), ["sleep", "asleep", "bed", "nap", "dream", "giấc ngủ", "ngủ", "giường", "giấc mơ"]),
     "brain": (("sleep",), ["brain", "memory", "memories", "neuron", "não", "trí nhớ", "ký ức"]),
     "clock": (("sleep", "generic"), ["clock", "schedule", "routine", "rhythm", "hour", "đồng hồ", "lịch trình",
-                                     "nhịp", "giờ", "thói quen"]),
+                                     "nhịp", "giờ", "thói quen", "kiên trì", "kiên nhẫn", "mỗi ngày", "patience"]),
     "heart": (("sleep",), ["heart", "blood", "health", "tim", "tim mạch", "sức khỏe", "huyết áp"]),
     "coin": (("economy",), ["money", "coin", "cash", "income", "wage", "salary", "saving", "tiền", "đồng tiền",
                             "thu nhập", "lương", "tiết kiệm"]),
@@ -60,7 +60,8 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
     "signal": (("tech",), ["internet", "network", "wifi", "online", "signal", "data", "packet", "router", "server", "website", "mạng",
                            "dữ liệu", "kết nối", "gói tin", "máy chủ", "trang web"]),
     "book": (("generic",), ["book", "read", "study", "learn", "school", "student", "history", "sách", "đọc",
-                            "học sinh", "học tập", "trường học", "kiến thức"]),
+                            "học sinh", "học tập", "trường học", "kiến thức", "luyện tập", "kỹ năng", "nghiên cứu", "bài học",
+                            "practice", "skill", "research"]),
     "bulb": (("generic",), ["idea", "imagine", "think", "creative", "innovation", "ý tưởng", "sáng tạo",
                             "tưởng tượng", "nghĩ"]),
 }

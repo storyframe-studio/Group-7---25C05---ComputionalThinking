@@ -442,7 +442,8 @@ class Beat:
 MAIN_ACTION = {"wave": "wave", "point": "point", "think": "think", "shrug": "shrug"}
 
 
-def choreograph(pose: str, dur: float, fx: float, s: int, role: str = "body", energy: float = 1.0) -> list[Beat]:
+def choreograph(pose: str, dur: float, fx: float, s: int, role: str = "body", energy: float = 1.0,
+                enter: str = "walk") -> list[Beat]:
     """Default beats for a Motion Planner pose. Times in seconds; the whole scene [0, dur] is covered.
 
       walk in  from WALK_IN_PX off its spot at WALK_SPEED (1.24 s; at most 40 % of a very short scene)
@@ -453,8 +454,10 @@ def choreograph(pose: str, dur: float, fx: float, s: int, role: str = "body", en
         raise ValueError(f"unknown pose {pose!r}")
     dur = max(float(dur), 0.5)
     walk = min(WALK_IN_PX / WALK_SPEED, 0.4 * dur)            # same walking speed in every scene
-    beats = [Beat("walk", 0.0, walk, x_to=fx)]
-    t = walk
+    beats = [Beat("walk", 0.0, walk, x_to=fx)] if enter == "walk" else []
+    t = walk if enter == "walk" else (0.5 if dur > 3.0 else 0.0)      # "stand": already there, talks first
+    if enter != "walk" and t > 0:
+        beats.append(Beat("talk", 0.0, t))
     main = min(2.6 if pose == "think" else 2.0, max(0.6, 0.3 * dur))
     if pose == "think" and dur - t > main + 1.2:
         beats += [Beat("think", t, t + main), Beat("idea", t + main, t + main + 0.9)]
@@ -482,13 +485,14 @@ MIN_BEAT_S = 0.7                        # a directed gesture lasts at least this
 DIRECT_LEAD_S = 0.15                    # a gesture starts this long BEFORE its word (the eye needs a moment)
 
 
-def beats_from_directions(directions: Sequence[tuple], narration: str, audio_s: float, dur: float, fx: float) -> list[Beat]:
+def beats_from_directions(directions: Sequence[tuple], narration: str, audio_s: float, dur: float, fx: float,
+                          enter: str = "walk") -> list[Beat]:
     # directions = [(action, from_word)]: the gesture starts when the narrator says that word (same word times as the mouth).
     # The figure always walks in first; a gap before the first gesture is filled with "talk"; invalid or too close beats are
     # dropped (walk / run are never directed). Covers [0, dur] without gaps.
     from modules.visual_engine import sync
     dur = max(float(dur), 0.5)
-    walk = min(WALK_IN_PX / WALK_SPEED, 0.4 * dur)
+    walk = min(WALK_IN_PX / WALK_SPEED, 0.4 * dur) if enter == "walk" else 0.0
     times = sync.word_times(narration or "", max(0.0, audio_s))
     starts: list[tuple[float, str]] = []
     for action, w in sorted(directions, key=lambda d: d[1]):
@@ -502,7 +506,7 @@ def beats_from_directions(directions: Sequence[tuple], narration: str, audio_s: 
         starts.insert(0, (walk, "talk"))
     starts[0] = (walk, starts[0][1])
     ends = [t for t, _ in starts[1:]] + [dur]
-    beats = [Beat("walk", 0.0, walk, x_to=fx)]
+    beats = [Beat("walk", 0.0, walk, x_to=fx)] if enter == "walk" else []
     beats += [Beat(a, t, e) for (t, a), e in zip(starts, ends)]
     return beats
 
@@ -624,6 +628,7 @@ class StickmanLayer(Layer):
     mood: Optional[str] = None                       # face where the action has none of its own ("neutral"); None = neutral
     hat: str = "none"                                # one of HATS
     shadow: Optional[tuple] = None                   # RGBA of the ground shadow drawn under the feet; None = no shadow
+    enter: str = "walk"                              # "walk" | "stand" (see motion_planner.ENTER_EVERY)
     _cache: dict = field(default_factory=dict, repr=False)
 
     def impacts(self, dur: float) -> list[float]:
@@ -639,9 +644,9 @@ class StickmanLayer(Layer):
                 beats = list(self.script)
             elif self.directions:
                 audio = min(self.audio_s, dur) if self.audio_s else dur * 0.92
-                beats = beats_from_directions(self.directions, self.narration, audio, dur, st.fx)
+                beats = beats_from_directions(self.directions, self.narration, audio, dur, st.fx, enter=self.enter)
             else:
-                beats = choreograph(self.pose_name, dur, st.fx, st.s, self.role, st.energy)
+                beats = choreograph(self.pose_name, dur, st.fx, st.s, self.role, st.energy, enter=self.enter)
             self._cache[key] = beats
         return self._cache[key]
 
@@ -930,7 +935,8 @@ class StickmanLayer(Layer):
 def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: str = "",
                    audio_s: Optional[float] = None, script: Optional[Sequence[Beat]] = None, seed: int = 0,
                    z: int = 3, directions: Optional[Sequence[tuple]] = None, clips: Optional[dict] = None,
-                   mood: Optional[str] = None, hat: str = "none", shadow: Optional[tuple] = None) -> StickmanLayer:
+                   mood: Optional[str] = None, hat: str = "none", shadow: Optional[tuple] = None,
+                   enter: str = "walk") -> StickmanLayer:
     """One jointed figure standing at stage.fx on stage.gy, facing stage.s."""
     if script is None and pose not in MAIN_ACTION:
         raise ValueError(f"unknown pose {pose!r}")
@@ -942,4 +948,4 @@ def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: st
     return StickmanLayer(name="stickman", sprite=blank, x=hold(stage.fx), y=hold(stage.gy), z=z, stage=stage,
                          pose_name=pose, role=role, narration=narration, audio_s=audio_s,
                          script=list(script) if script else None, directions=list(directions) if directions else None, clips=clips,
-                         mood=mood, hat=hat, shadow=shadow, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
+                         mood=mood, hat=hat, shadow=shadow, enter=enter, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
