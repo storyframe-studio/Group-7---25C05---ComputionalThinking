@@ -36,6 +36,7 @@ BACKDROP_SCENES = {
     "space": "deep space with a soft purple nebula, scattered stars and a small distant planet",
     "weather": "a city skyline under a big cloudy grey-blue sky, soft light rain far in the distance",
     "tech": "a calm futuristic city skyline at dusk with softly glowing windows",
+    "transport": "an empty open highway curving through gentle green hills, a few roadside trees, distant mountains and a clear sky",
     "generic": "a soft abstract landscape with gentle hills, a few round trees and a light sky",
 }
 

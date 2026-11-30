@@ -4,7 +4,8 @@ Vietnamese diacritics matter ("mưa" = rain, "mua" = buy), so keywords are match
 diacritics when the text has any Vietnamese letter. Text typed without diacritics ("giac ngu") is matched on
 folded forms (diacritics stripped on both sides), because that is the only information it carries.
 A single-word keyword matches a word that STARTS with it ("animal" -> "animals"); a multi-word keyword needs
-consecutive words ("giấc ngủ", "central bank").
+consecutive words ("giấc ngủ", "central bank"). A keyword ending in "$" must match whole words only
+("car$" -> "car", "cars" needs its own entry; never "career").
 """
 from __future__ import annotations
 
@@ -39,15 +40,32 @@ def find_keywords(words: list[str], keywords: list[str], vietnamese: bool) -> in
     ws = words if vietnamese else [fold(w) for w in words]
     best = None
     for kw in keywords:
+        exact = kw.endswith("$")
+        kw = kw.rstrip("$")
         k = unicodedata.normalize("NFC", kw.lower()) if vietnamese else fold(kw)
         parts = k.split()
         n = len(parts)
         # prefix matching ("animal" -> "animals") only where it is safe: Vietnamese text, or an English keyword.
         # A Vietnamese keyword with diacritics, folded ("trả" -> "tra"), must match a whole word, else it hits "travel".
-        prefix_ok = vietnamese or kw.isascii()
+        prefix_ok = (vietnamese or kw.isascii()) and not exact
         for i in range(len(ws) - n + 1):
             if all((ws[i + j].startswith(parts[j]) if (j == n - 1 and len(parts[j]) >= 3 and prefix_ok)
                     else ws[i + j] == parts[j]) for j in range(n)):
                 best = i if best is None else min(best, i)
                 break
     return best
+
+
+def blank(words: list[str], phrases: list[str], vietnamese: bool) -> list[str]:
+    """A copy of `words` with every occurrence of the given phrases emptied (whole-word match), so a concept can
+    ignore a word inside a phrase that means something else ("tăng" in "tăng tốc" is speed, not a rising trend)."""
+    out = list(words)
+    ws = words if vietnamese else [fold(w) for w in words]
+    for ph in phrases:
+        parts = (unicodedata.normalize("NFC", ph.lower()) if vietnamese else fold(ph)).split()
+        n = len(parts)
+        for i in range(len(ws) - n + 1):
+            if ws[i:i + n] == parts:
+                for j in range(i, i + n):
+                    out[j] = ""
+    return out

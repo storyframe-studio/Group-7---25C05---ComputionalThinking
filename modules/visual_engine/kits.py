@@ -23,8 +23,9 @@ POOLS: dict[str, tuple[str, ...]] = {
     "nature": ("tree", "sprout", "animal", "sun", "cloud", "bird", "fish"),
     "space": ("planet", "rocket", "moon", "star", "earth"),
     "weather": ("cloud", "building", "flood", "drop", "earth"),
-    "tech": ("chip", "signal", "bars_up", "rocket", "book"),
-    "generic": ("bulb", "book", "bars_up", "clock", "brain", "sprout", "tree", "heart", "signal"),
+    "tech": ("chip", "signal", "bars_up", "rocket", "book", "phone"),
+    "transport": ("car", "gauge", "gear", "battery", "plane"),
+    "generic": ("bulb", "book", "bars_up", "clock", "brain", "sprout", "tree", "heart", "signal", "magnifier", "trophy"),
 }
 # (gradient top, gradient bottom, ground colour, dark?)  -- dark backdrops use light header text
 LOOK = {
@@ -34,6 +35,7 @@ LOOK = {
     "space": ((10, 12, 36), (34, 26, 70), (28, 30, 60), True),
     "weather": ((140, 160, 190), (204, 214, 230), (98, 106, 122), False),
     "tech": ((14, 34, 50), (26, 66, 84), (20, 48, 62), True),
+    "transport": ((196, 222, 244), (240, 236, 224), (126, 130, 142), False),
 }
 SUB_TOP = 600                                  # the subtitle band starts here (720p); nothing is drawn below it
 
@@ -138,6 +140,15 @@ def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int,
         for _ in range(3):
             x, y = rnd.randrange(w), rnd.randrange(130, 260)
             d.ellipse((x, y, x + 110, y + 34), fill=(255, 255, 255, 150))
+    elif domain == "transport":                  # distant hills and roadside poles; the ground strip is the road
+        for _ in range(3):
+            cx, cw = rnd.randrange(w), rnd.randrange(300, 520)
+            d.ellipse((cx - cw, GROUND_Y - rnd.randrange(70, 150), cx + cw, GROUND_Y + 220), fill=(168 + rnd.randrange(20), 196, 160, 255))
+        x = rnd.randrange(40, 160)
+        while x < w:
+            d.rectangle((x, GROUND_Y - 150, x + 5, GROUND_Y), fill=(150, 156, 170, 255))
+            d.line((x - 18, GROUND_Y - 146, x + 23, GROUND_Y - 146), fill=(150, 156, 170, 255), width=4)
+            x += rnd.randrange(260, 380)
     elif domain == "tech":
         for x in range(0, w, 60):
             d.line((x, 100, x, GROUND_Y), fill=(255, 255, 255, 22), width=1)
@@ -146,6 +157,9 @@ def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int,
     if domain != "space":
         d.rectangle((0, GROUND_Y, w, SUB_TOP), fill=ground + (255,))
         d.line((0, GROUND_Y + 1, w, GROUND_Y + 1), fill=(255, 255, 255, 90), width=3)
+        if domain == "transport":                # lane markings
+            for x in range(-rnd.randrange(0, 80), w, 120):
+                d.rectangle((x, GROUND_Y + 30, x + 60, GROUND_Y + 36), fill=(245, 245, 240, 230))
     else:
         d.rectangle((0, SUB_TOP - 40, w, SUB_TOP), fill=ground + (255,))
     _header(img, st, facet, index, total, accent, dark)

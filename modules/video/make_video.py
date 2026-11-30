@@ -210,6 +210,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
     fmt = res.decision.fmt
     total_scenes = len(res.scenes)
     director_info: dict = {}                         # AI director (modules/ai/director.py), ANIMATION only
+    picker_info: dict = {}                           # AI object picker (modules/ai/object_picker.py), ANIMATION only
     ai_mode, ai_fallback = False, ""                 # ANIMATION drawn from AI pictures (modules/video/ai_animation.py)
     if fmt == OutputFormat.INFOGRAPHIC:
         pictures: dict = {}                         # AI pictures (modules/ai): one per scene, made from the claim itself
@@ -240,6 +241,14 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         elif visual_engine:                           # Topic-aware Visual Engine: objects and motion follow the content
             from modules.visual_engine import analyse_topic, compose_topic_scenes
             profile = analyse_topic(request_text, [c.text for c in res.selection.claims])
+            picks: dict = {}
+            if director is not None:                  # AI object picker: same LLM and consent as the AI director
+                from modules.ai.object_picker import pick_objects
+                pres = pick_objects(director, res.scenes, request_text)
+                picks, picker_info = pres.picks, pres.info
+                if profile.domain == "generic" and pres.domain and pres.domain != "generic":
+                    profile = replace(profile, domain=pres.domain)
+                    picker_info["domain_used"] = pres.domain
             backdrop_img, variant = None, 0
             if backdrops is not None:                 # AI background only (modules/ai/backdrops.py); figure and objects stay code
                 from modules.visual_engine.kits import backdrop_variant
@@ -247,7 +256,8 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                     progress(0.0, f"AI background ({profile.domain})")
                 backdrop_img = backdrops.get(profile.domain)
                 variant = backdrop_variant(request_text + " " + " ".join(c.text for c in res.selection.claims))
-            composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant)
+            composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant,
+                                            picks=picks)
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)
@@ -275,6 +285,8 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         report["ai_notes"] = list(ai_notes)
     if director_info:
         report["director"] = director_info
+    if picker_info:
+        report["object_picker"] = picker_info
     if mocap is not None and director_info:
         report["mocap"] = mocap.summary()
     if art is not None and fmt == OutputFormat.INFOGRAPHIC:

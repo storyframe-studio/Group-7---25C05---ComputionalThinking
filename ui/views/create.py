@@ -508,12 +508,13 @@ def _advanced(ctx: dict) -> None:
         if ss["ai_image"] == "folder":
             st.text_input("Folder with the pictures", key=S.seed("ai_folder"), on_change=S.sync, args=("ai_folder",))
         if ss["fmt"] == "ANIMATION":
-            st.radio("AI director (stick figure gestures)", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_director"),
+            st.radio("AI director (stick figure gestures + objects)", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_director"),
                      on_change=S.sync, args=("ai_director",), horizontal=True,
                      format_func={"off": "Off", "auto": "Auto (Gemini, then Pollinations)", "pollinations": "Pollinations (no key)",
                                   "gemini": "Gemini (free key)"}.get,
                      help="An AI reads the narration of every scene and chooses which gesture the figure makes at which word "
-                          "(point, think, idea, shrug...). It only picks from a fixed list; if it fails the default gestures are used.")
+                          "(point, think, idea, shrug...) and, with the topic-aware engine, which code-drawn objects fit the "
+                          "scene (useful for unusual topics). It only picks from fixed lists; if it fails the defaults are used.")
             if ss["topic_aware"]:
                 st.radio("AI background (stick figure scenes)", ["off", "cloudflare", "pollinations", "folder"], key=S.seed("ai_backdrop"),
                          on_change=S.sync, args=("ai_backdrop",), horizontal=True,

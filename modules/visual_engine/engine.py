@@ -1,7 +1,8 @@
 """The engine: topic profile + scene -> a drawn, moving, synchronised scene.
 
-  select_objects   which objects explain THIS scene: the concepts its narration mentions (in order), topped up
-                   from the domain pool, never the same set as the last two scenes (no repeated pictures)
+  select_objects   which objects explain THIS scene: the concepts its narration mentions (in order), then the objects
+                   an AI picker read into the scene (modules/ai/object_picker.py, optional), topped up first from the
+                   concepts of the whole video and then from the domain pool, never the same set as the last two scenes
   TopicScene       what `compose_topic_scene` returns. It has the interface that render.py and the report expect
                    from an animated scene (base, layers via make_renderer, plan, layout "cutout:<objects>").
                    Its layers are built when the real durations are known, so each object can appear at the
@@ -52,14 +53,24 @@ def _normalise(found: list[tuple[str, int]]) -> list[tuple[str, int]]:
         drop.add("sun")
     if {"planet", "earth"} <= keys:
         drop.add("planet")
+    if "plane" in keys:                          # one flying thing is enough
+        drop.add("bird")
     return [(k, i) for k, i in found if k not in drop]
 
 
 def select_objects(narration: str, claim_text: str, profile: TopicProfile, index: int, explain_pattern: str,
-                   recent: Sequence[tuple]) -> list[Choice]:
+                   recent: Sequence[tuple], hints: Sequence[tuple] = ()) -> list[Choice]:
+    """hints: [(object key, word index or None)] read into this scene by the AI picker. The keyword matches come
+    first (deterministic); the hints add what the keyword lists do not know (unusual topics, paraphrases)."""
     found = _normalise(find_concepts(narration or claim_text, profile.vietnamese))
     if not found and claim_text and claim_text != narration:
         found = [(k, None) for k, _ in _normalise(find_concepts(claim_text, profile.vietnamese))]
+    known = {k for k, _ in found}
+    for k, i in hints:
+        if k in OBJECTS and k not in known:
+            found.append((k, i))
+            known.add(k)
+    found = _normalise(found)
     # concepts of the video's domain win: two of them are enough, so a stray "rises" cannot add a chart to a sleep scene
     indomain = [h for h in found if profile.domain in CONCEPT_DOMAINS[h[0]]]
     if profile.domain != "generic" and len(indomain) >= 2:
@@ -70,7 +81,8 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
     chosen = sorted(chosen[:MAX_OBJECTS], key=lambda c: 9999 if c.word_index is None else c.word_index)
     while len(chosen) > cap:                                   # keep the wide object, drop the latest other one
         chosen.pop(max(range(len(chosen)), key=lambda i: (not OBJECTS[chosen[i].key].wide, i)))
-    pool = [k for k in POOLS[profile.domain] if k in OBJECTS]
+    # filler: first what the whole video talks about (a car video shows cars, gauges...), then the domain kit
+    pool = list(dict.fromkeys([k for k in profile.concepts[:4] if k in OBJECTS] + [k for k in POOLS[profile.domain] if k in OBJECTS]))
     keys = [c.key for c in chosen]
     want = 1 if _wide(keys) else 2
     if explain_pattern == "trend" and "bars_up" in pool and "bars_up" not in keys and len(chosen) < cap and not _wide(keys):
@@ -109,9 +121,15 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
     return chosen
 
 
-def _variant(key: str, narration: str) -> str:
+def _variant(key: str, narration: str, tags: Sequence[str] = ()) -> str:
     low = narration.lower()
-    return "elephant" if key == "animal" and ("elephant" in low or " voi " in f" {low} ") else ""
+    if key == "animal" and ("elephant" in low or " voi " in f" {low} "):
+        return "elephant"
+    if key == "car" and "sport" in tags:
+        return "sport"
+    if key == "sound" and "music" in tags:
+        return "music"
+    return ""
 
 
 @dataclass
@@ -139,6 +157,7 @@ class TopicScene:
     sync_log: list[dict] = field(default_factory=list)
     directions: Optional[list] = None                          # AI director: [(action, from_word)] for the figure
     clips: Optional[dict] = None                               # mocap clips by action (modules/video/mocap.py)
+    tags: tuple = ()                                           # drawing variants of the video (TopicProfile.tags)
     _built: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -171,7 +190,7 @@ class TopicScene:
             tm = sync.mention_time(times, ch.word_index)
             ta = sync.appear_time(tm, D, i)
             ctx = Ctx(x=xs[i], gy=GROUND_Y, u0=min(sync.LATEST, max(0.03, ta / D)), accent=self.accent, accent2=self.accent2,
-                      energy=self.plan.energy, slot_w=slot_w, x0=x0, x1=x1, variant=_variant(ch.key, self.narration),
+                      energy=self.plan.energy, slot_w=slot_w, x0=x0, x1=x1, variant=_variant(ch.key, self.narration, self.tags),
                       trend=self.trend, partners=tuple(x for j, x in enumerate(xs) if j != i),
                       rain=ch.key == "cloud" and self.domain == "weather")
             layers += OBJECTS[ch.key].build(ctx)
@@ -205,9 +224,9 @@ class TopicScene:
 
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
-                        backdrop: Optional[Image.Image] = None, variant: int = 0) -> TopicScene:
+                        backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = ()) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
-    choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent)
+    choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints)
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
@@ -221,19 +240,21 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
     return TopicScene(scene_id=scene.scene_id, plan=plan, base=base, claim_text=claim_text, narration=scene.narration,
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,
                       accent2=accent2, trend=trend, vietnamese=profile.vietnamese, layout=f"cutout:{plan.prop}",
-                      requested_layout=scene.layout, directions=directions, clips=clips)
+                      requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags))
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
                          directions: Optional[dict] = None, clips: Optional[dict] = None,
-                         backdrop: Optional[Image.Image] = None, variant: int = 0) -> dict[int, TopicScene]:
-    """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones."""
+                         backdrop: Optional[Image.Image] = None, variant: int = 0,
+                         picks: Optional[dict] = None) -> dict[int, TopicScene]:
+    """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
+    picks: scene_id -> [(object key, word index)] from the AI object picker (optional)."""
     out: dict[int, TopicScene] = {}
     recent: list[tuple] = []
     total = len(scenes)
     for i, sc in enumerate(scenes):
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
-                                 backdrop=backdrop, variant=variant)
+                                 backdrop=backdrop, variant=variant, hints=(picks or {}).get(sc.scene_id, ()))
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out

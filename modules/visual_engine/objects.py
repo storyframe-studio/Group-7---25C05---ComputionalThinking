@@ -7,6 +7,8 @@
   tag / bars_up          prices stepping up (or down), bars growing one after another
   cloud / drop / flood   clouds drift and rain, drops fall, flood water rises over the city
   moon / star / bed / brain / clock / heart / chip / signal / book / bulb / rocket / building / sun
+  v2 (objects_more.py): car / gauge / gear / sound / phone / house / trophy / magnifier / camera / food / plane /
+  gem / shield / battery
 
 Everything is built from the same parts as the generic animation (`Layer` = sprite + keyframe tracks over the
 scene fraction u in [0, 1]), so the renderer is shared. Every object starts at `ctx.u0`, the moment the narrator
@@ -796,3 +798,10 @@ OBJECTS: dict[str, ObjectInfo] = {
     "book": ObjectInfo(book, motion="opens"),
     "bulb": ObjectInfo(bulb, ground=False, motion="lights up"),
 }
+
+
+# v2: more objects (modules/visual_engine/objects_more.py), so less common topics still get a meaningful picture
+from modules.visual_engine.objects_more import MORE  # noqa: E402
+
+for _key, (_build, _wide, _ground, _motion) in MORE.items():
+    OBJECTS[_key] = ObjectInfo(_build, wide=_wide, ground=_ground, motion=_motion)

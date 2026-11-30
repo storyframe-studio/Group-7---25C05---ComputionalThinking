@@ -65,7 +65,7 @@ SETTLE_S = 0.6                          # damped settle after the figure stops w
 SWEAT = (120, 190, 250)
 HATS = ("none", "cap", "top_hat", "helmet", "nightcap", "explorer", "rain_hat", "headset", "hard_hat")
 HAT_BY_DOMAIN = {"space": "helmet", "economy": "top_hat", "nature": "explorer", "sleep": "nightcap",
-                 "weather": "rain_hat", "tech": "headset", "generic": "none"}
+                 "weather": "rain_hat", "tech": "headset", "transport": "cap", "generic": "none"}
 SHADOW_RX, SHADOW_RY = 70.0, 7.0      # ground shadow under the feet (the same size the backdrop used to bake in)
 HAT_ROOM = 40.0                         # extra canvas above the head for a hat
 

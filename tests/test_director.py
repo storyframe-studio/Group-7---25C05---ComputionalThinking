@@ -149,7 +149,9 @@ def test_make_video_directs_every_scene_and_still_passes_the_checks():
     rep = res.report
     assert rep["director"]["scenes_directed"] == rep["scenes"] and rep["director"]["provider"] == "fake-director"
     assert all(rep["criteria"][k]["pass"] for k in ("S11", "S12", "S13", "S15")), rep["criteria"]
-    assert len(llm.calls) == 1                                       # one call for the whole video
+    directing = [c for c in llm.calls if c[0].startswith("You are the director")]
+    assert len(directing) == 1                                       # one director call for the whole video
+    assert len(llm.calls) == 2 and "object_picker" in rep            # + one object-picker call (same LLM, same consent)
 
 
 def test_a_failing_director_changes_nothing_but_adds_a_note():

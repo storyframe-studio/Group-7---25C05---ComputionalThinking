@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from modules.visual_engine import textmatch as T
 
-DOMAINS = ("sleep", "economy", "nature", "space", "weather", "tech", "generic")
+DOMAINS = ("sleep", "economy", "nature", "space", "weather", "tech", "transport", "generic")
 
 # concept -> (domains, keywords).  Order inside a domain is the order of the default pool in kits.py.
 CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
@@ -64,6 +64,50 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
                             "practice", "skill", "research"]),
     "bulb": (("generic",), ["idea", "imagine", "think", "creative", "innovation", "ý tưởng", "sáng tạo",
                             "tưởng tượng", "nghĩ"]),
+    # ---- v2 objects (objects_more.py): transport and everyday things, so less common topics still get a picture
+    "car": (("transport",), ["car$", "cars$", "supercar", "sports car", "vehicle", "automobile", "driving", "driver",
+                             "traffic", "xe", "xe hơi", "ô tô", "siêu xe", "lái xe", "tài xế", "giao thông"]),
+    "gauge": (("transport",), ["speed", "accelerat", "velocity", "horsepower", "tốc độ", "tăng tốc", "vận tốc", "mã lực",
+                               "phóng nhanh", "chạy nhanh"]),
+    "gear": (("transport", "tech"), ["engine", "motor", "machine", "mechanism", "mechanical", "gear", "factory",
+                                     "industry", "động cơ", "máy móc", "cơ khí", "bánh răng", "nhà máy", "công nghiệp",
+                                     "vận hành"]),
+    "plane": (("transport", "space"), ["airplane", "aeroplane", "plane$", "planes$", "aircraft", "airport", "airline",
+                                       "travel", "máy bay", "sân bay", "chuyến bay", "hàng không", "du lịch"]),
+    "battery": (("tech", "transport"), ["battery", "batteries", "energy", "electric", "charging", "fuel", "năng lượng",
+                                        "điện năng", "dòng điện", "xe điện", "pin$", "sạc", "nhiên liệu", "xăng"]),
+    "sound": (("generic",), ["sound", "noise", "loud", "music", "song", "audio", "âm thanh", "tiếng động", "tiếng ồn",
+                             "tiếng gầm", "gầm", "âm nhạc", "bài hát", "nhạc", "ồn ào", "vang"]),
+    "phone": (("tech", "generic"), ["phone", "smartphone", "mobile", "app$", "apps$", "social media", "tiktok",
+                                    "facebook", "điện thoại", "ứng dụng", "mạng xã hội", "tin nhắn", "màn hình"]),
+    "house": (("generic",), ["home$", "house", "family", "household", "ngôi nhà", "căn nhà", "tại nhà", "ở nhà",
+                             "về nhà", "gia đình", "nhà cửa"]),
+    "trophy": (("generic",), ["win$", "wins$", "winner", "success", "award", "champion", "prize", "trophy", "victory",
+                              "chiến thắng", "thành công", "giải thưởng", "vô địch", "huy chương"]),
+    "magnifier": (("generic",), ["search", "discover", "curious", "curiosity", "investigat", "explore", "observe",
+                                 "examine", "tìm kiếm", "khám phá", "tò mò", "điều tra", "quan sát", "ngắm",
+                                 "tìm hiểu", "phát hiện"]),
+    "camera": (("tech", "generic"), ["camera", "photo", "picture", "film$", "movie", "video", "selfie", "chụp",
+                                     "máy ảnh", "quay phim", "bộ phim", "bức ảnh", "ống kính"]),
+    "food": (("generic", "nature"), ["food", "eat$", "eating", "meal", "cook", "dish", "rice", "nutrition", "breakfast",
+                                     "lunch", "dinner", "món ăn", "thức ăn", "đồ ăn", "ăn uống", "ăn", "nấu", "cơm",
+                                     "bữa", "dinh dưỡng", "phở", "ẩm thực"]),
+    "gem": (("economy", "generic"), ["luxury", "diamond", "jewel", "rich$", "wealth", "precious", "rare$", "sang trọng",
+                                     "xa xỉ", "giàu", "kim cương", "đá quý", "quý hiếm", "hiếm", "đẳng cấp", "trang sức"]),
+    "shield": (("tech", "generic"), ["safe$", "safety", "security", "secure", "protect", "defen", "privacy", "an toàn",
+                                     "bảo vệ", "bảo mật", "an ninh", "phòng chống", "phòng ngừa"]),
+}
+# phrases in which a concept's keyword means something else: the concept ignores the words of these phrases
+EXCLUDE: dict[str, list[str]] = {
+    "bars_up": ["tăng tốc", "giảm tốc"],                  # speed, not a rising/falling trend
+    "car": ["xe đạp"],                                   # a bicycle is not a car
+    "bird": ["máy bay", "chuyến bay"],                   # "bay" inside "máy bay" is the plane
+    "sound": ["vang danh", "rượu vang"],
+}
+# words that pick a drawing variant for the whole video (TopicProfile.tags -> engine._variant)
+TAGS: dict[str, list[str]] = {
+    "sport": ["supercar", "sports car", "racing", "race car", "siêu xe", "xe thể thao", "xe đua", "đua xe"],
+    "music": ["music", "song", "concert", "âm nhạc", "bài hát", "nhạc", "ca sĩ"],
 }
 CONCEPT_DOMAINS = {k: v[0] for k, v in CONCEPTS.items()}
 
@@ -77,7 +121,7 @@ _RELATIONS = {                      # relation -> cue words
 }
 _AUDIENCE = {"kids": ["kid", "child", "children", "trẻ em", "bé"],
              "students": ["student", "school", "class", "học sinh", "sinh viên", "lớp"]}
-ACTOR_DOMAINS = frozenset({"sleep", "economy", "weather", "generic"})      # a stick figure explains these
+ACTOR_DOMAINS = frozenset({"sleep", "economy", "weather", "transport", "generic"})      # a stick figure explains these
 
 
 @dataclass(frozen=True)
@@ -97,6 +141,7 @@ class TopicProfile:
     relations: tuple = ()
     trend: int = 0                        # +1 rising words dominate, -1 falling, 0 none/mixed
     vietnamese: bool = False
+    tags: tuple = ()                      # drawing variants for the whole video, e.g. ("sport",) -> a supercar
 
     @property
     def actor(self) -> bool:
@@ -109,14 +154,21 @@ def find_concepts(text: str, vietnamese: bool | None = None) -> list[tuple[str, 
     vn = T.has_vietnamese_marks(text) if vietnamese is None else vietnamese
     hits = []
     for key, (_, kws) in CONCEPTS.items():
-        idx = T.find_keywords(words, kws, vn)
+        ws = T.blank(words, EXCLUDE[key], vn) if key in EXCLUDE else words
+        idx = T.find_keywords(ws, kws, vn)
         if idx is not None:
             hits.append((key, idx))
     return sorted(hits, key=lambda h: (h[1], h[0]))
 
 
+def tags_of(text: str) -> tuple:
+    words, vn = T.tokens(text), T.has_vietnamese_marks(text)
+    return tuple(t for t, cues in TAGS.items() if T.find_keywords(words, cues, vn) is not None)
+
+
 def trend_of(text: str) -> int:
     words, vn = T.tokens(text), T.has_vietnamese_marks(text)
+    words = T.blank(words, EXCLUDE["bars_up"], vn)
     up = T.find_keywords(words, _RISE, vn)
     down = T.find_keywords(words, _FALL, vn)
     if up is None and down is None:
@@ -163,4 +215,5 @@ def analyse_topic(topic: str, claim_texts: list[str]) -> TopicProfile:
     concepts = tuple(sorted(counts, key=lambda k: (-counts[k], k)))
     rels = tuple(r for text in [topic] + list(claim_texts) for r in relations_in(text))
     return TopicProfile(domain=domain, scores={k: round(v, 2) for k, v in scores.items()}, audience=audience,
-                        concepts=concepts, relations=rels, trend=trend_of(all_text), vietnamese=vn)
+                        concepts=concepts, relations=rels, trend=trend_of(all_text), vietnamese=vn,
+                        tags=tags_of(all_text))
