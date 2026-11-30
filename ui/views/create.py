@@ -150,6 +150,31 @@ def _on_upload() -> None:
     st.session_state["research_info"] = None
 
 
+def _agree_and_research() -> None:
+    """Popup lần đầu: bấm 'Đồng ý và Research' = đồng ý gửi dữ liệu online + chạy research luôn."""
+    S.put("ai_online", True)
+    S.put("allow_online", True)
+    st.session_state["research_pending"] = True
+
+
+def _continue_step1() -> None:
+    """Nút tròn gửi: chỉ khóa khi trống; thiếu gì thì báo SAU KHI bấm."""
+    ss = st.session_state
+    msgs = _validate(_setup(), final=False)
+    if has_blocking(msgs):
+        ss["step1_try"] = True
+    else:
+        ss["step1_try"] = False
+        _go(2)
+
+
+def _popover(label: str, **kw):
+    """st.popover (Streamlit >= 1.32); bản cũ hơn thì dùng expander."""
+    if hasattr(st, "popover"):
+        return st.popover(label, **{**stretch(st.popover), **kw})
+    return st.expander(label)
+
+
 def _clear_upload() -> None:
     st.session_state["upload_n"] += 1
     st.session_state["upload_name"] = ""
@@ -306,79 +331,68 @@ def _nav(step: int, *, next_label: str = "Continue", can_next: bool = True, why:
 # ------------------------------------------------------------------------------------------------ steps
 def _step_content(ctx: dict) -> None:
     ss = st.session_state
-    html(C.heading("What would you like to explain?", "Ask a question, then add the material the video should be based on."))
-    st.text_area("Your question", key=S.seed("topic"), on_change=S.sync, args=("topic",), height=100, label_visibility="collapsed",
-                 placeholder="e.g. Why do prices keep rising? / Why does Ho Chi Minh City flood in heavy rain?")
+    if ss["source"] == "text" and ss["research_pending"]:
+        _run_research()
+
+    # ---- thanh nhập kiểu ChatGPT: [+] [ô gõ] [Research] [↑]
+    own_text = bool(ss["reference"].strip()) and ss["ref_origin"] != "ai"
+    no_topic = not ss["topic"].strip()
+    why = ("Type your question first." if no_topic else
+           "Remove your own material first: AI research never overwrites it." if own_text else None)
+
+    c_plus, c_text, c_research, c_send = st.columns([0.7, 8, 2.2, 0.8], vertical_alignment="center") \
+        if "vertical_alignment" in st.columns.__code__.co_varnames else st.columns([0.7, 8, 2.2, 0.8])
+    with c_plus:
+        html("<span class='sf-pill-mark'></span>")
+        with _popover("+", help="Attach material (.txt / .md)"):
+            st.file_uploader("Attach material (.txt or .md)", type=["txt", "md"], key=f"w_upload_{ss['upload_n']}",
+                             on_change=_on_upload, label_visibility="collapsed",
+                             help="Plain text only. It is read in this session and stays on your computer.")
+            st.caption("The video is built only from this text. You can also skip it and use Research.")
+    with c_text:
+        st.text_area("Your question", key=S.seed("topic"), on_change=S.sync, args=("topic",), height=68,
+                     label_visibility="collapsed", placeholder="Ask anything, e.g. Why do prices keep rising?")
+    with c_research:
+        if ss["ai_online"]:
+            btn("Research", icon="auto_awesome", key="research", on_click=_ask_research,
+                disabled=why is not None, help=why or "Let AI write the material from your question")
+        else:
+            with _popover("✦ Research", disabled=why is not None, help=why):
+                st.markdown("**Send my text to an online AI service?**")
+                st.caption("Your question goes to the AI provider (Gemini, then Pollinations) and, if you pick the Edge voice, "
+                           "the narration goes to Microsoft. Do not send private text. AI-written material is not fact-checked.")
+                btn("Agree and research", key="research_agree", type="primary", on_click=_agree_and_research)
+    with c_send:
+        btn("↑", key="next_1", type="primary", on_click=_continue_step1, disabled=no_topic,
+            help="Type your question first." if no_topic else "Continue")
 
     if ss["source"] == "demo":
         label = next((t["label"] for t in runner.demo_templates() if t["key"] == ss["pack"]), ss["pack"])
-        html(C.alert("info", f"Using the demo content “{label}”",
-                     "Hand-written claims that ship with the project. You can still change the question above."))
+        html(C.alert("info", f"Using the demo content “{label}”", "Hand-written claims that ship with the project."))
         btn("Use my own material instead", key="own_material", on_click=_use_own_material)
-    else:
-        if ss["research_pending"]:
-            _run_research()
-        info = ss["research_info"]
-        if info and info["ok"] and ss["ref_origin"] == "ai":
-            extra = f" {info['rejected']} sentence(s) were dropped by the checks." if info["rejected"] else ""
-            html(C.alert("warn", f"Material written by AI ({info['provider']}), not verified",
-                         f"{info['sentences']} sentences. Read them and correct anything that looks wrong: the video says exactly "
-                         f"this text.{extra}"))
-        html(C.section("Related material"))
-        st.text_area("Related material", key=S.seed("reference"), on_change=_on_reference, height=220 if ss["ref_origin"] == "ai" else 150,
-                     label_visibility="collapsed",
-                     placeholder="Paste your text here (full sentences of 8–24 words) or upload a file below. "
-                                 "The video is built only from this text. No material? Use “Research with AI”.")
-        up_col, count_col = st.columns([3, 2])
-        with up_col:
-            st.file_uploader("Upload material (.txt or .md)", type=["txt", "md"], key=f"w_upload_{ss['upload_n']}", on_change=_on_upload,
-                             label_visibility="collapsed", help="Plain text only. It is read in this session and stays on your computer.")
-        words = count_words(ss["topic"]) + count_words(ss["reference"])
-        count_col.markdown(f"<div class='sf-count{' over' if words > MAX_WORDS else ''}'>{words:,} / {MAX_WORDS:,} words</div>",
-                           unsafe_allow_html=True)
-        if ss["upload_name"]:
-            u1, u2 = st.columns([4, 1])
-            u1.caption(f"Loaded: {ss['upload_name']}")
-            u2.button("Remove", key="rm_upload", on_click=_clear_upload)
 
-        _research_panel()
-
-        if not ss["topic"].strip() and not ss["reference"].strip():      # examples only help while the form is still empty
-            html(C.section("Or start from an example"))
-            demos = runner.demo_templates()
-            for col, t in zip(st.columns(len(demos)), demos):
-                col.button(f"{t['label']} · {LANGUAGES[t['language']]}", key=f"demo_{t['key']}", on_click=_use_demo,
-                           args=(t["key"], t["label"], t["language"]), **stretch())
-
-    msgs = _validate(ctx, final=False)
-    _alerts(msgs)
-    ok = bool(ss["topic"].strip()) and not has_blocking(msgs)
-    _nav(1, can_next=ok, why="Fix the messages above first." if msgs else "Type your question first.")
-
-
-def _research_panel() -> None:
-    """REASON step: let a free online AI write the material from the question (modules/reason/research.py).
-
-    One tick and one button; the provider list is folded away (Auto = Gemini, then Pollinations)."""
-    ss = st.session_state
-    own_text = bool(ss["reference"].strip()) and ss["ref_origin"] != "ai"
-    html(C.section("No material? Let AI research your question"))
-    st.checkbox(CONSENT, key=S.seed("ai_online"), on_change=_on_online)
-    why = ("Type your question first." if not ss["topic"].strip() else
-           "Clear the material box first: AI research never overwrites your own text." if own_text else
-           "Tick the confirmation first." if not ss["ai_online"] else None)
-    label = "Research again" if ss["ref_origin"] == "ai" and ss["reference"].strip() else "Research with AI"
-    btn(label, icon="auto_awesome", key="research", on_click=_ask_research, disabled=why is not None, help=why)
-    st.caption("AI-written material is not fact-checked: review it before you continue.")
-    with st.expander("AI provider (optional)"):
-        st.selectbox("AI provider", ["auto", "gemini", "pollinations"], key=S.seed("research_ai"), on_change=S.sync, args=("research_ai",),
-                     label_visibility="collapsed",
-                     format_func={"auto": "Auto (Gemini, then Pollinations)", "gemini": "Gemini (free key)",
-                                  "pollinations": "Pollinations (no key)"}.get,
-                     help="Gemini needs GEMINI_API_KEY (free at aistudio.google.com). Pollinations needs no key but is slower.")
+    # ---- tài liệu (chỉ hiện khi có): xem / sửa / xóa
     info = ss["research_info"]
     if info and not info["ok"]:
-        html(C.alert("err", "AI research failed", f"{info['error']} You can paste your own text or pick a demo instead."))
+        html(C.alert("err", "AI research failed", f"{info['error']} You can attach your own text instead."))
+    if ss["source"] == "text" and ss["reference"].strip():
+        words = count_words(ss["topic"]) + count_words(ss["reference"])
+        ai = ss["ref_origin"] == "ai"
+        title = ("Material written by AI, not verified" if ai else f"Material · {ss['upload_name'] or 'your text'}") \
+            + f" · {words:,} / {MAX_WORDS:,} words"
+        with st.expander(title, expanded=ai):
+            if ai:
+                extra = f" {info['rejected']} sentence(s) were dropped by the checks." if info and info["rejected"] else ""
+                html(C.alert("warn", "Read and correct before you continue",
+                             f"The video says exactly this text.{extra}"))
+            st.text_area("Material", key=S.seed("reference"), on_change=_on_reference, height=200, label_visibility="collapsed")
+            st.button("Remove material", key="rm_upload", on_click=_clear_upload)
+    if ss["upload_error"]:
+        html(C.alert("err", "The uploaded file could not be read", ss["upload_error"]))
+
+    # ---- lỗi chỉ hiện sau khi bấm ↑
+    if ss.get("step1_try"):
+        _alerts([m for m in _validate(ctx, final=False) if m["level"] == "err"])
 
 
 def _step_format(ctx: dict) -> None:

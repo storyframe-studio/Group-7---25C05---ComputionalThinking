@@ -286,6 +286,23 @@ div[data-testid="stVerticalBlockBorderWrapper"]{border-color:var(--sf-border)!im
 label, .stMarkdown p {
     color: var(--sf-label) !important;
 }
+/* ---------- step 1: ChatGPT-style input pill ---------- */
+.sf-pill-mark{display:none}
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark)){
+  background:var(--sf-card);border:1px solid var(--sf-border);border-radius:30px;padding:.45rem .6rem;gap:.35rem!important;
+  align-items:center;box-shadow:0 8px 24px var(--sf-shadow)}
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark)) [data-testid="stTextArea"] textarea{
+  background:transparent!important;border:none!important;box-shadow:none!important;border-radius:0!important;padding:.55rem .4rem;min-height:56px}
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark)) [data-testid="stTextArea"] textarea:focus{
+  box-shadow:none!important}
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark)) button{
+  border-radius:999px;min-height:40px}
+/* "+" button: a round, quiet icon */
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark))>div:first-child button{
+  width:40px;padding:0;font-size:1.3rem;background:transparent!important;border-color:transparent!important}
+/* send button: the round arrow on the right */
+div[data-testid="stHorizontalBlock"]:has(.sf-pill-mark):not(:has(div[data-testid="stHorizontalBlock"] .sf-pill-mark))>div:last-child button{
+  width:42px;height:42px;padding:0;font-size:1.25rem;font-weight:700}
 """
 
 

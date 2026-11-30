@@ -283,6 +283,10 @@ def test_dark_css_has_no_fixed_button_colours_left():
     assert "#1e2230 !important" not in CSS and "var(--sf-btn-bg)" in CSS
 
 
+def test_step1_pill_css_exists_in_both_themes():
+    assert ".sf-pill-mark" in CSS and ".sf-pill-mark" in css_for("light")
+
+
 def test_wizard_stepper_does_not_reuse_the_progress_trackers_class_names():
     wiz = C.stepper(["A", "B"], 1)
     tracker = C.progress_tracker([{"title": "T", "desc": "d", "state": "running"}], "h")
