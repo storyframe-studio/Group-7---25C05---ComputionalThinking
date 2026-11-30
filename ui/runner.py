@@ -228,6 +228,7 @@ class GenParams:
     ai_director: str = "off"               # off | auto | pollinations | gemini: an LLM chooses the stick figure's gestures (ANIMATION)
     content_origin: str = "user"           # "ai": the reference text was written by the REASON step (not verified)
     use_cache: bool = True                 # Output Cache: reuse the claims of an earlier request for the same topic
+    ai_backdrop: str = "off"               # off | cloudflare | pollinations | folder: AI background behind the code-drawn figure (ANIMATION)
 
 
 @dataclass
@@ -289,6 +290,18 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
             director = make_llm(p.ai_director)
         except AIError as exc:
             return Outcome(False, error=f"AI: {exc}")
+    backdrops = None
+    if p.ai_backdrop != "off" and p.fmt == "ANIMATION" and p.topic_aware:
+        from modules.ai.backdrops import BackdropService
+        from modules.ai.images import make_image_provider
+        from modules.ai.net import AIError
+        if p.ai_backdrop in ("cloudflare", "pollinations") and not p.ai_online:
+            return Outcome(False, error="AI: the AI background is made by an online service: tick the confirmation first.")
+        try:
+            provider = make_image_provider(p.ai_backdrop, Path(p.ai_folder) if p.ai_folder else None)
+        except AIError as exc:
+            return Outcome(False, error=f"AI background: {exc}")
+        backdrops = BackdropService(provider, storage.videos_dir().parent / "ai_cache" / "backdrops")
     claims = build_claims(p.source, p.pack, p.reference)
     text = request_text(p.topic, p.instructions)
     ai = None
@@ -314,14 +327,15 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
     pid = storage.project_key(text, p.reference, p.source, p.pack, p.fmt, p.t_target, p.budget, p.voice_id, p.speed,
                               engine.name, p.subtitles, p.topic_aware,
                               *(() if p.quality == DEFAULT_QUALITY else (p.quality,)),      # default keeps the ids of older videos
-                              *(() if ai is None else (p.ai_read, p.ai_image, " ".join(c.text for c in claims))))
+                              *(() if ai is None else (p.ai_read, p.ai_image, " ".join(c.text for c in claims))),
+                              *(() if backdrops is None else ("backdrop", p.ai_backdrop)))
     out = storage.videos_dir() / f"{pid}.mp4"
     res = make_video(text, claims, out, engine=engine, voice=voice, speed=p.speed,
                      reference_text=p.reference if p.source == "text" else "", t_target=p.t_target, budget=p.budget,
                      output_format=OutputFormat(p.fmt), burn_subtitles=p.subtitles == "burn",
                      soft_subtitles=p.subtitles != "off", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
-                     ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director)
+                     ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops)
     facts = facts_from_pipeline(res.pipeline, len(claims))
     silent = bool(res.report.get("voice_is_silent")) if res.ok else None
     if not res.ok:

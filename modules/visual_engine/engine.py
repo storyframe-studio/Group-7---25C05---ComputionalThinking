@@ -204,14 +204,15 @@ class TopicScene:
 
 
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
-                        total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None) -> TopicScene:
+                        total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
+                        backdrop: Optional[Image.Image] = None, variant: int = 0) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent)
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
-    base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent)
+    base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent, art=backdrop, variant=variant)
     if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it
         d = ImageDraw.Draw(base, "RGBA")
         fx = st.size[0] - 300 if plan.mirror else 300
@@ -224,13 +225,15 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
-                         directions: Optional[dict] = None, clips: Optional[dict] = None) -> dict[int, TopicScene]:
+                         directions: Optional[dict] = None, clips: Optional[dict] = None,
+                         backdrop: Optional[Image.Image] = None, variant: int = 0) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones."""
     out: dict[int, TopicScene] = {}
     recent: list[tuple] = []
     total = len(scenes)
     for i, sc in enumerate(scenes):
-        ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips)
+        ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
+                                 backdrop=backdrop, variant=variant)
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out

@@ -177,7 +177,7 @@ def _start() -> None:
         engine_kind=ss["engine"], allow_online=bool(ss["allow_online"]), subtitles=ss["subtitles"],
         topic_aware=bool(ss["topic_aware"]), language=lang, quality=ss["quality"],
         ai_read=ss["ai_read"], ai_image=ss["ai_image"], ai_online=bool(ss["ai_online"]), ai_folder=ss["ai_folder"].strip(),
-        ai_director=ss["ai_director"],
+        ai_director=ss["ai_director"], ai_backdrop=ss["ai_backdrop"],
         pitch_hz=int(ss["pitch"]) if ss["engine"] == "edge" else 0, voice_mood=ss["voice_mood"] if ss["auto_voice"] else "",
         content_origin=ss["ref_origin"] if ss["source"] == "text" and ss["reference"].strip() else "user")
     ss["gen_state"] = "running"
@@ -230,7 +230,8 @@ def _validate(ctx: dict, *, final: bool) -> list[dict]:
               ai_reads=ss["ai_read"] != "off")
     if final:
         needs = (ss["ai_read"] != "off" or ss["ai_image"] in ("pollinations", "cloudflare")
-                 or (ss["fmt"] == "ANIMATION" and ss["ai_director"] != "off"))
+                 or (ss["fmt"] == "ANIMATION" and ss["ai_director"] != "off")
+                 or (ss["fmt"] == "ANIMATION" and ss["topic_aware"] and ss["ai_backdrop"] in ("pollinations", "cloudflare")))
         return validate_inputs(ffmpeg_ok=runner.ffmpeg_ok(), online_ok=bool(ss["allow_online"]), engine_kind=ss["engine"],
                                ai_online_needed=needs, ai_online_ok=bool(ss["ai_online"]), **kw)
     return validate_inputs(ffmpeg_ok=True, online_ok=True, engine_kind="system", **kw)
@@ -471,8 +472,22 @@ def _step_budget(ctx: dict) -> None:
                                   "gemini": "Gemini (free key)"}.get,
                      help="An AI reads the narration of every scene and chooses which gesture the figure makes at which word "
                           "(point, think, idea, shrug...). It only picks from a fixed list; if it fails the default gestures are used.")
+        if ss["fmt"] == "ANIMATION" and ss["topic_aware"]:
+            st.radio("AI background (stick figure scenes)", ["off", "cloudflare", "pollinations", "folder"], key=S.seed("ai_backdrop"),
+                     on_change=S.sync, args=("ai_backdrop",), horizontal=True,
+                     format_func={"off": "Off", "cloudflare": "Cloudflare (free key)", "pollinations": "Pollinations (free, slow)",
+                                  "folder": "My own picture"}.get,
+                     help="Only the BACKGROUND becomes an AI picture: one per topic (economy, sleep, nature...), made once and reused "
+                          "by later videos, varied a little per video by code. The stick figure, the objects and all text stay drawn by code. "
+                          "My own picture: save it as backdrop_<topic>.png (e.g. backdrop_economy.png) in the folder above.")
+            if ss["ai_image"] != "off" and ss["ai_backdrop"] != "off":
+                html(C.alert("warn", "AI pictures replace the stick figure", "With “AI picture of each claim” on, scenes are AI pictures "
+                             "without the stick figure, so the AI background is not used. Turn the AI picture off to keep the figure."))
+            if ss["ai_backdrop"] == "folder" and ss["ai_image"] != "folder":
+                st.text_input("Folder with the pictures", key=S.seed("ai_folder"), on_change=S.sync, args=("ai_folder",))
         if (ss["ai_read"] != "off" or ss["ai_image"] in ("pollinations", "cloudflare")
-                or (ss["fmt"] == "ANIMATION" and ss["ai_director"] != "off")):
+                or (ss["fmt"] == "ANIMATION" and ss["ai_director"] != "off")
+                or (ss["fmt"] == "ANIMATION" and ss["topic_aware"] and ss["ai_backdrop"] in ("pollinations", "cloudflare"))):
             st.checkbox("I understand my text is sent to an online AI service", key=S.seed("ai_online"), on_change=S.sync, args=("ai_online",),
                         help="Do not send private or sensitive text.")
         if ss["fmt"] == "ANIMATION":

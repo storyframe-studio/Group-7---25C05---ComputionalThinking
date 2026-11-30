@@ -8,9 +8,10 @@ different skylines, stars and hills, so even a scene with the same objects does 
 from __future__ import annotations
 
 import random
+import zlib
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from modules.video.animation import GROUND_Y
 from modules.video.composer import Style
@@ -62,13 +63,63 @@ def _header(img: Image.Image, st: Style, facet: str, index: int, total: int, acc
            fill=(200, 210, 230) if dark else (90, 100, 120))
 
 
-def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple) -> Image.Image:
-    """Background, header and ground of one scene. Never touches the subtitle band."""
+AI_CROP = 0.86                                 # share of the AI picture's width kept, so the crop can move per video
+AI_TINT = 0.07                                 # how much the AI picture leans towards the scene's accent colour
+AI_VEIL = 0.14                                 # a light veil over the picture so the figure and the objects stand out
+AI_GROUND_ALPHA = 225                          # the code-drawn ground strip over the AI picture (feet stand on it)
+
+
+def ai_backdrop(art: Image.Image, st: Style, accent: tuple, variant: int) -> tuple[Image.Image, bool]:
+    """The AI picture fitted behind a scene: (RGB image of st.size, dark?). Variation by code only, no new request:
+    the crop slides and the picture may be mirrored per video (`variant`), and it is tinted a little towards the
+    scene's accent colour. Then it is softened (less colour, less contrast, slight blur) so the figure and the
+    objects in front stay the clearest things on screen."""
+    w, h = st.size
+    src = art.convert("RGB")
+    if variant % 2:
+        src = ImageOps.mirror(src)
+    sw, sh = src.size
+    cw = min(sw, int(sh * w / h / 0.98), int(sw * AI_CROP))
+    chh = int(cw * h / w)
+    if chh > sh:                                                # a very wide picture: keep the full height
+        chh, cw = sh, int(sh * w / h)
+    x0 = int((sw - cw) * ((variant // 2) % 7) / 6)
+    y0 = int((sh - chh) * 0.6)
+    img = src.crop((x0, y0, x0 + cw, y0 + chh)).resize((w, h), Image.LANCZOS)
+    img = ImageEnhance.Color(img).enhance(0.82)
+    img = ImageEnhance.Contrast(img).enhance(0.85)
+    img = img.filter(ImageFilter.GaussianBlur(1.1))
+    img = Image.blend(img, Image.new("RGB", (w, h), tuple(accent[:3])), AI_TINT)
+    img = Image.blend(img, Image.new("RGB", (w, h), (255, 255, 255)), AI_VEIL)
+    top = np.asarray(img.crop((0, 0, w, 110)).convert("L"), dtype=np.float32).mean()
+    return img, bool(top < 110)
+
+
+def backdrop_variant(text: str) -> int:
+    """A stable number per input (topic + claims): the same input gives the same background framing."""
+    return zlib.crc32(" ".join(str(text).split()).lower().encode("utf-8")) % 1000
+
+
+def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
+                  art: Image.Image | None = None, variant: int = 0) -> Image.Image:
+    """Background, header and ground of one scene. Never touches the subtitle band.
+
+    art: an AI background (modules/ai/backdrops.py). It replaces the code-drawn sky and skyline; the ground strip,
+    the header and the subtitle band are still drawn by code, so the figure stands on the same line as always."""
     rnd = random.Random(scene_id * 7919 + index * 104729 + len(domain))
     w, _ = st.size
     top, bottom, ground, dark = LOOK.get(domain, (st.bg_top, st.bg_bottom, (176, 186, 208), False))
     img = _gradient(st, top, bottom)
     d = ImageDraw.Draw(img, "RGBA")
+    if art is not None:
+        pic, dark = ai_backdrop(art, st, accent, variant)
+        img.paste(pic.crop((0, 0, w, SUB_TOP)), (0, 0))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.rectangle((0, GROUND_Y, w, SUB_TOP - 1), fill=ground + (AI_GROUND_ALPHA,))
+        d.line((0, SUB_TOP, w, SUB_TOP), fill=ground + (255,), width=1)          # row SUB_TOP: exactly as without art
+        d.line((0, GROUND_Y + 1, w, GROUND_Y + 1), fill=(255, 255, 255, 110), width=3)
+        _header(img, st, facet, index, total, accent, dark)
+        return img
     if domain in ("sleep", "space"):
         for _ in range(45 if domain == "sleep" else 140):
             x, y, r = rnd.randrange(w), rnd.randrange(110, 360 if domain == "sleep" else 560), rnd.choice((1, 1, 2, 3))

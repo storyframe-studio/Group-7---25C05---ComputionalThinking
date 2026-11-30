@@ -160,7 +160,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                style: Style = Style(), progress: Optional[Callable[[float, str], None]] = None,
                max_adjustments: int = MAX_ADJUSTMENTS, visual_engine: bool = True,
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
-               ai_notes: Sequence[str] = (), director=None, mocap=None,
+               ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None,
                on_stage: Optional[Callable[[str, str, str], None]] = None) -> VideoResult:
     out_path = Path(out_path)
     if work_dir is None:                                  # dry run: scratch space only, nothing left behind
@@ -240,7 +240,14 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         elif visual_engine:                           # Topic-aware Visual Engine: objects and motion follow the content
             from modules.visual_engine import analyse_topic, compose_topic_scenes
             profile = analyse_topic(request_text, [c.text for c in res.selection.claims])
-            composed = compose_topic_scenes(res.scenes, profile, style, directions, clips)
+            backdrop_img, variant = None, 0
+            if backdrops is not None:                 # AI background only (modules/ai/backdrops.py); figure and objects stay code
+                from modules.visual_engine.kits import backdrop_variant
+                if progress:
+                    progress(0.0, f"AI background ({profile.domain})")
+                backdrop_img = backdrops.get(profile.domain)
+                variant = backdrop_variant(request_text + " " + " ".join(c.text for c in res.selection.claims))
+            composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant)
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)
@@ -287,6 +294,18 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                 + "), so the whole video is the code-drawn animation (no mix of styles)."]
     elif art is not None:
         report["notes"] = report.get("notes", []) + ["AI pictures are used for INFOGRAPHIC and ANIMATION only; this video is neither."]
+    if backdrops is not None:
+        report["ai_backdrop"] = backdrops.summary()
+        if fmt == OutputFormat.ANIMATION and visual_engine and not ai_mode:
+            used = bool(backdrops.used)
+            report["notes"] = report.get("notes", []) + [
+                (f"AI background: one picture for the '{profile.domain}' topic ({backdrops.provider.name}"
+                 f"{', reused from the cache' if 'cache' in backdrops.used.values() else ''}), varied per video by code. "
+                 "The stick figure, the objects and all text are drawn by code.") if used else
+                ("AI background could not be made (" + "; ".join(backdrops.errors[-1:]) + "), so the code-drawn background is used.")]
+        else:
+            report["notes"] = report.get("notes", []) + [
+                "AI background is only used for the code-drawn ANIMATION with topic-aware visuals; it was not used for this video."]
     if fmt == OutputFormat.ANIMATION and visual_engine and not ai_mode:
         from modules.visual_engine.quality import run_quality
         q = run_quality(composed, res.timeline, style, t_target=res.timeline.t_target, video=out_path if render else None,
