@@ -45,6 +45,10 @@ def _wide(keys) -> bool:
     return any(OBJECTS[k].wide for k in keys)
 
 
+def _domains(key: str, domain: str) -> tuple:
+    return CONCEPT_DOMAINS.get(key, (domain,))
+
+
 def _normalise(found: list[tuple[str, int]]) -> list[tuple[str, int]]:
     """Planets bring their own sun; Earth next to 'planet' is the same system."""
     keys = {k for k, _ in found}
@@ -72,10 +76,11 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
             known.add(k)
     found = _normalise(found)
     # concepts of the video's domain win: two of them are enough, so a stray "rises" cannot add a chart to a sleep scene
-    indomain = [h for h in found if profile.domain in CONCEPT_DOMAINS[h[0]]]
+    # AI-designed objects (glyphs.py, key "x_...") were drawn for THIS topic: they count as in-domain
+    indomain = [h for h in found if profile.domain in _domains(h[0], profile.domain)]
     if profile.domain != "generic" and len(indomain) >= 2:
         found = indomain
-    found.sort(key=lambda h: (profile.domain not in CONCEPT_DOMAINS[h[0]], 9999 if h[1] is None else h[1]))
+    found.sort(key=lambda h: (profile.domain not in _domains(h[0], profile.domain), 9999 if h[1] is None else h[1]))
     chosen = [Choice(k, i) for k, i in found if k in OBJECTS]
     cap = MAX_OBJECTS_WITH_WIDE if _wide([c.key for c in chosen[:MAX_OBJECTS]]) else MAX_OBJECTS
     chosen = sorted(chosen[:MAX_OBJECTS], key=lambda c: 9999 if c.word_index is None else c.word_index)
@@ -224,14 +229,16 @@ class TopicScene:
 
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
-                        backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = ()) -> TopicScene:
+                        backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
+                        palette: Optional[tuple] = None) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints)
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
-    base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent, art=backdrop, variant=variant)
+    base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent, art=backdrop, variant=variant,
+                         palette=palette)
     if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it
         d = ImageDraw.Draw(base, "RGBA")
         fx = st.size[0] - 300 if plan.mirror else 300
@@ -246,15 +253,17 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
                          directions: Optional[dict] = None, clips: Optional[dict] = None,
                          backdrop: Optional[Image.Image] = None, variant: int = 0,
-                         picks: Optional[dict] = None) -> dict[int, TopicScene]:
+                         picks: Optional[dict] = None, palette: Optional[tuple] = None) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
-    picks: scene_id -> [(object key, word index)] from the AI object picker (optional)."""
+    picks: scene_id -> [(object key, word index)] from the AI object picker (optional); the keys may be AI-designed
+    objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional)."""
     out: dict[int, TopicScene] = {}
     recent: list[tuple] = []
     total = len(scenes)
     for i, sc in enumerate(scenes):
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
-                                 backdrop=backdrop, variant=variant, hints=(picks or {}).get(sc.scene_id, ()))
+                                 backdrop=backdrop, variant=variant, hints=(picks or {}).get(sc.scene_id, ()),
+                                 palette=palette)
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out

@@ -160,7 +160,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                style: Style = Style(), progress: Optional[Callable[[float, str], None]] = None,
                max_adjustments: int = MAX_ADJUSTMENTS, visual_engine: bool = True,
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
-               ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None,
+               ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None,
                on_stage: Optional[Callable[[str, str, str], None]] = None) -> VideoResult:
     out_path = Path(out_path)
     if work_dir is None:                                  # dry run: scratch space only, nothing left behind
@@ -242,6 +242,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
             from modules.visual_engine import analyse_topic, compose_topic_scenes
             profile = analyse_topic(request_text, [c.text for c in res.selection.claims])
             picks: dict = {}
+            setting, palette = "", None
             if director is not None:                  # AI object picker: same LLM and consent as the AI director
                 from modules.ai.object_picker import pick_objects
                 pres = pick_objects(director, res.scenes, request_text)
@@ -249,15 +250,34 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                 if profile.domain == "generic" and pres.domain and pres.domain != "generic":
                     profile = replace(profile, domain=pres.domain)
                     picker_info["domain_used"] = pres.domain
+                setting = pres.setting
+                if profile.domain == "generic" and pres.palette:      # unusual topic: colours of its own setting
+                    palette = pres.palette
+                    picker_info["palette_used"] = True
+                if pres.new:                          # objects the menu lacks: designed by the AI, drawn by code
+                    from modules.ai.object_designer import design_objects
+                    if progress:
+                        progress(0.0, "AI designing new objects")
+                    names = [n for v in pres.new.values() for n, _ in v]
+                    dres = design_objects(director, names, request_text, cache_dir=glyph_cache or OUTPUT_DIR / "ai_cache" / "glyphs")
+                    picker_info["designer"] = dres.info
+                    for sid, items in pres.new.items():
+                        extra = [(dres.keys[n], w) for n, w in items if n in dres.keys]
+                        if extra:                     # new objects first: they show the concrete thing being talked about
+                            have = {k for k, _ in extra}
+                            picks[sid] = extra + [(k, w) for k, w in picks.get(sid, []) if k not in have]
+                    custom = tuple(dict.fromkeys(dres.keys.values()))
+                    if custom:                        # filler of other scenes: the video's own objects before the domain kit
+                        profile = replace(profile, concepts=custom + tuple(k for k in profile.concepts if k not in custom))
             backdrop_img, variant = None, 0
             if backdrops is not None:                 # AI background only (modules/ai/backdrops.py); figure and objects stay code
                 from modules.visual_engine.kits import backdrop_variant
                 if progress:
                     progress(0.0, f"AI background ({profile.domain})")
-                backdrop_img = backdrops.get(profile.domain)
+                backdrop_img = backdrops.get(profile.domain, setting)
                 variant = backdrop_variant(request_text + " " + " ".join(c.text for c in res.selection.claims))
             composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant,
-                                            picks=picks)
+                                            picks=picks, palette=palette)
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)
@@ -311,7 +331,9 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         if fmt == OutputFormat.ANIMATION and visual_engine and not ai_mode:
             used = bool(backdrops.used)
             report["notes"] = report.get("notes", []) + [
-                (f"AI background: one picture for the '{profile.domain}' topic ({backdrops.provider.name}"
+                (f"AI background: one picture for "
+                 + (f"the setting '{setting}'" if any(":" in k for k in backdrops.used) else f"the '{profile.domain}' topic")
+                 + f" ({backdrops.provider.name}"
                  f"{', reused from the cache' if 'cache' in backdrops.used.values() else ''}), varied per video by code. "
                  "The stick figure, the objects and all text are drawn by code.") if used else
                 ("AI background could not be made (" + "; ".join(backdrops.errors[-1:]) + "), so the code-drawn background is used.")]

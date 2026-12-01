@@ -42,7 +42,7 @@ def test_domain_is_chosen_from_the_content(topic, claims, domain):
 
 
 def test_every_concept_has_a_known_domain_object_and_pool():
-    assert set(CONCEPT_DOMAINS) == set(OBJECTS)
+    assert set(CONCEPT_DOMAINS) == {k for k in OBJECTS if not k.startswith("x_")}      # x_: AI-designed (glyphs.py)
     assert all(d in DOMAINS for doms in CONCEPT_DOMAINS.values() for d in doms)
     assert all(k in OBJECTS for pool in POOLS.values() for k in pool) and set(POOLS) == set(DOMAINS)
 

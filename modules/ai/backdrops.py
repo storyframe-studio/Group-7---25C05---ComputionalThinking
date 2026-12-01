@@ -1,6 +1,8 @@
 """AI backgrounds for the code-drawn ANIMATION (the stick figure + Visual Engine objects): only the BACKDROP is an
 AI picture; the figure, the objects, all motion and all text are still drawn by code.
 
+v2: when the AI object picker describes a SETTING for the topic ("a race track with grandstands..."), the background
+shows that place instead (one picture per setting, cached on disk); the domain picture is the fallback.
 One picture per topic DOMAIN (economy, sleep, nature, ...) with a FIXED prompt, so it is made once and then reused
 by every later video of that domain (disk cache). The picture changes a little per video and per scene by code
 only (kits.ai_backdrop: crop position, mirror, tint towards the scene's accent colour) - no new request.
@@ -41,8 +43,9 @@ BACKDROP_SCENES = {
 }
 
 
-def backdrop_prompt(domain: str) -> str:
-    scene = BACKDROP_SCENES.get(domain, BACKDROP_SCENES["generic"])
+def backdrop_prompt(domain: str, setting: str = "") -> str:
+    """setting: a people-free place for THIS topic (AI object picker, already cleaned); else the domain's scene."""
+    scene = setting.strip() or BACKDROP_SCENES.get(domain, BACKDROP_SCENES["generic"])
     return f"{scene}. {STYLE}. {NEGATIVE}."
 
 
@@ -62,17 +65,25 @@ class BackdropService:
         h = hashlib.sha1(f"backdrop|{VERSION}|{self.provider.name}|{prompt}".encode()).hexdigest()[:16]
         return self.cache_dir / f"backdrop_{h}.png"
 
-    def get(self, domain: str) -> Optional[Image.Image]:
-        if domain in self._mem:                  # one try per domain: a failed domain is not asked again
-            if self._mem[domain] is not None:
-                self.used[domain] = "memory"
-            return self._mem[domain]
-        img = self._fetch(domain)
-        self._mem[domain] = img
+    def get(self, domain: str, setting: str = "") -> Optional[Image.Image]:
+        """setting (v2): a background for THIS topic (cached on disk by its prompt, so a topic that comes back reuses
+        it). When it cannot be made, the domain's shared picture is used instead."""
+        if setting:
+            img = self._get(f"{domain}:{setting}", backdrop_prompt(domain, setting))
+            if img is not None:
+                return img
+        return self._get(domain, backdrop_prompt(domain))
+
+    def _get(self, label: str, prompt: str) -> Optional[Image.Image]:
+        if label in self._mem:                   # one try per picture: a failed one is not asked again
+            if self._mem[label] is not None:
+                self.used[label] = "memory"
+            return self._mem[label]
+        img = self._fetch(label, prompt)
+        self._mem[label] = img
         return img
 
-    def _fetch(self, domain: str) -> Optional[Image.Image]:
-        prompt = backdrop_prompt(domain)
+    def _fetch(self, domain: str, prompt: str) -> Optional[Image.Image]:
         cached = self._path(prompt)
         try:
             if self.provider.online and cached.is_file():
@@ -81,7 +92,7 @@ class BackdropService:
             if self.provider.online and self._fails >= self.MAX_FAILS_IN_A_ROW:
                 self.errors.append(f"{domain}: skipped (provider failed twice in a row)")
                 return None
-            data = self.provider.fetch(f"backdrop_{domain}", prompt, self.size, 11)
+            data = self.provider.fetch(f"backdrop_{domain.split(':')[0]}", prompt, self.size, 11)
         except AIError as exc:
             if not exc.content_filtered:
                 self._fails += 1

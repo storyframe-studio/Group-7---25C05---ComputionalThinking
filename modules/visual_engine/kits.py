@@ -102,15 +102,25 @@ def backdrop_variant(text: str) -> int:
     return zlib.crc32(" ".join(str(text).split()).lower().encode("utf-8")) % 1000
 
 
+def palette_look(palette) -> tuple:
+    """(sky top, sky bottom, ground) from the AI object picker -> a LOOK entry (dark? from the sky's brightness)."""
+    top, bottom, ground = (tuple(int(v) for v in c[:3]) for c in palette)
+    return top, bottom, ground, (0.299 * top[0] + 0.587 * top[1] + 0.114 * top[2]) < 110
+
+
 def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
-                  art: Image.Image | None = None, variant: int = 0) -> Image.Image:
+                  art: Image.Image | None = None, variant: int = 0, palette=None) -> Image.Image:
     """Background, header and ground of one scene. Never touches the subtitle band.
 
     art: an AI background (modules/ai/backdrops.py). It replaces the code-drawn sky and skyline; the ground strip,
-    the header and the subtitle band are still drawn by code, so the figure stands on the same line as always."""
+    the header and the subtitle band are still drawn by code, so the figure stands on the same line as always.
+    palette: (sky top, sky bottom, ground) chosen for THIS topic by the AI object picker; it replaces the domain's
+    colours (an unusual topic no longer gets the generic grey-blue look)."""
     rnd = random.Random(scene_id * 7919 + index * 104729 + len(domain))
     w, _ = st.size
     top, bottom, ground, dark = LOOK.get(domain, (st.bg_top, st.bg_bottom, (176, 186, 208), False))
+    if palette is not None:
+        top, bottom, ground, dark = palette_look(palette)
     img = _gradient(st, top, bottom)
     d = ImageDraw.Draw(img, "RGBA")
     if art is not None:
@@ -154,6 +164,11 @@ def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int,
             d.line((x, 100, x, GROUND_Y), fill=(255, 255, 255, 22), width=1)
         for y in range(100, GROUND_Y, 60):
             d.line((0, y, w, y), fill=(255, 255, 255, 22), width=1)
+    elif palette is not None:                    # a topic palette on the generic kit: soft distant hills in its colours
+        hill = tuple(int(a * 0.55 + b * 0.45) for a, b in zip(bottom, ground))
+        for _ in range(3):
+            cx, cw = rnd.randrange(w), rnd.randrange(300, 520)
+            d.ellipse((cx - cw, GROUND_Y - rnd.randrange(60, 140), cx + cw, GROUND_Y + 40), fill=hill + (255,))
     if domain != "space":
         d.rectangle((0, GROUND_Y, w, SUB_TOP), fill=ground + (255,))
         d.line((0, GROUND_Y + 1, w, GROUND_Y + 1), fill=(255, 255, 255, 90), width=3)
