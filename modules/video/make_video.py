@@ -298,12 +298,32 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                     progress(0.0, f"AI background ({profile.domain})")
                 backdrop_img = backdrops.get(profile.domain, setting)
                 variant = backdrop_variant(request_text + " " + " ".join(c.text for c in res.selection.claims))
+            scene_backdrops, scene_palettes, scene_locs = {}, {}, {}
+            if board is not None and len(board.locations) > 1:   # v4 phase 2: each place gets its own background
+                scene_locs = dict(board.scene_location)
+                loc_imgs: dict = {}
+                for lid, (loc_setting, loc_palette) in board.locations.items():
+                    if backdrops is not None:
+                        if progress:
+                            progress(0.0, f"AI background ({lid})")
+                        loc_imgs[lid] = backdrops.get(profile.domain, loc_setting)   # cached by its description
+                    for sid, l in scene_locs.items():
+                        if l != lid:
+                            continue
+                        if loc_imgs.get(lid) is not None:
+                            scene_backdrops[sid] = loc_imgs[lid]
+                        if profile.domain == "generic" and loc_palette:
+                            scene_palettes[sid] = loc_palette
+                storyboard_info["backgrounds"] = {lid: ("ai" if loc_imgs.get(lid) is not None else "fallback")
+                                                  for lid in board.locations}
             if board is not None and not pres.new:    # no new objects: targets are menu keys (or dropped)
                 from modules.ai.storyboard import resolve_targets
                 directions = resolve_targets(directions, {})
             composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant,
                                             picks=picks, palette=palette,
-                                            moods=board.moods if board is not None else None, plan_first=board is not None)
+                                            moods=board.moods if board is not None else None, plan_first=board is not None,
+                                            scene_backdrops=scene_backdrops, scene_palettes=scene_palettes,
+                                            locations=scene_locs)
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)

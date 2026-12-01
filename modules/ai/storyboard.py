@@ -36,6 +36,7 @@ from modules.video.stickman import AIMED, EXPRESSIONS
 from modules.visual_engine.topic import DOMAINS
 
 MAX_BEATS = 5
+MAX_LOCATIONS = 3          # v4 phase 2: AI backgrounds per video (each one is cached on disk by its description)
 # the scene's feeling -> the figure's resting face (stickman.EXPRESSIONS)
 EMOTIONS = {"neutral": "neutral", "curious": "think", "thoughtful": "think", "happy": "happy", "excited": "laugh",
             "proud": "smirk", "confident": "smirk", "surprised": "surprised", "worried": "worried", "nervous": "sweat",
@@ -69,11 +70,17 @@ For EACH scene give:
    Rules: think for a question, idea for an insight, shrug for doubt, surprised for an unexpected fact, sad/nervous/angry
    only when the words carry that feeling (at most one per scene), never the same action twice in a row, jump and cheer
    rarely; the first scene starts with wave, the last ends with nod or cheer.
+4. "location": the id of the place where this scene happens (see LOCATIONS below).
 Do not show the same object in more than 3 scenes, nor in two scenes in a row unless the narration names it again.
-Also for the whole video: "domain" (one of: {domains}), "setting" = one people-free place where this topic happens,
-6 to 20 English words, and its colours "sky" = [top, bottom] and "ground" as #rrggbb (soft, light colours).
+Also for the whole video: "domain" (one of: {domains}) and "locations": 1 to {max_loc} people-free PLACES that the
+narration moves through, in order of first use. Each: "id" (one short English word), "setting" (6 to 20 English
+words describing the place as a calm background: no people, no animals, no text) and its soft light colours
+"sky" = [top, bottom] and "ground" as #rrggbb. Use ONE location when the whole video stays in one place or talks in
+general; add another only when the narration clearly moves to another place or time (a cave long ago -> a village ->
+a modern library). Neighbouring scenes in the same place share the id; do not jump back and forth.
 Answer with JSON only:
-{{"domain":"generic","setting":"...","sky":["#a8d0f0","#eef4f8"],"ground":"#9aa3b0","scenes":[{{"scene":0,
+{{"domain":"generic","locations":[{{"id":"cave","setting":"a quiet prehistoric cave entrance in a green valley",
+"sky":["#a8d0f0","#eef4f8"],"ground":"#9aa3b0"}}],"scenes":[{{"scene":0,"location":"cave",
 "emotion":"curious","objects":[{{"key":"bulb","word":4}}],"beats":[{{"word":0,"action":"wave","face":"happy"}},
 {{"word":4,"action":"present","face":"think","target":"bulb"}}]}}]}}
 MENU (key, what it shows, how it moves):
@@ -90,6 +97,8 @@ class StoryboardResult:
     domain: str = ""
     setting: str = ""
     palette: Optional[tuple] = None
+    locations: dict = field(default_factory=dict)      # v4 phase 2: location id -> (setting, palette or None)
+    scene_location: dict = field(default_factory=dict) # scene_id -> location id
     info: dict = field(default_factory=dict)
 
 
@@ -169,6 +178,7 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
         return StoryboardResult(info=info)
     menu = "\n".join(f"- {c['key']}: {c['shows']} | {c['motion']}" + (" | wide" if c["wide"] else "") for c in catalog())
     system = SYSTEM.format(emotions=", ".join(EMOTIONS), max_n=max_n, max_new=MAX_NEW, max_beats=max_beats,
+                           max_loc=MAX_LOCATIONS,
                            actions=", ".join(f"{a} ({ACTION_HELP[a]})" for a in ALLOWED),
                            faces=", ".join(f"{f} ({FACE_HELP.get(f, f)})" for f in EXPRESSIONS),
                            domains=", ".join(DOMAINS), menu=menu)
@@ -186,6 +196,7 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
     words = {s.scene_id: len(s.narration.split()) for s in scenes}
     res = StoryboardResult(info=info)
     names: list = []                                   # new object names of the whole video (at most MAX_NEW)
+    loc_raw: dict = {}                                 # scene_id -> the location id the model gave
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -226,20 +237,72 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
         if beats:
             res.directions[sid] = beats
         res.moods[sid] = mood
+        loc_raw[sid] = item.get("location")
     planned = set(res.directions) | set(res.picks) | set(res.new)
     info["scenes_planned"] = len(planned)
     res.ok = len(planned) * 2 >= len(scenes)
     domain = str(data.get("domain", "")).strip().lower()
     res.domain = domain if domain in DOMAINS else ""
-    res.setting = clean_setting(data.get("setting"))
-    res.palette = clean_palette(data.get("sky"), data.get("ground"))
+    res.locations, res.scene_location = check_locations(data, loc_raw, [s.scene_id for s in scenes], info)
+    first = next(iter(res.locations.values()), None)
+    res.setting = first[0] if first else clean_setting(data.get("setting"))      # the first place = the video's
+    res.palette = (first[1] if first else None) or clean_palette(data.get("sky"), data.get("ground"))
     info.update(domain=res.domain, setting=res.setting, new_objects=names,
+                locations={k: v[0] for k, v in res.locations.items()},
+                scene_location={str(k): v for k, v in res.scene_location.items()},
                 picks={str(k): [o for o, _ in v] for k, v in res.picks.items()},
                 moods={str(k): v for k, v in res.moods.items()})
     missing = sorted(set(words) - planned)
     if missing:
         info["notes"].append(f"No storyboard for scene(s) {missing}: they use the keyword rules.")
     return res
+
+
+def _loc_id(v) -> str:
+    return "".join(ch for ch in str(v or "").strip().lower().replace(" ", "_") if ch.isascii() and (ch.isalnum() or ch == "_"))[:24]
+
+
+def check_locations(data, loc_raw: dict, scene_ids: Sequence, info: dict) -> tuple:
+    """({location id: (setting, palette)}, {scene_id: location id}).
+    Rules (code decides): at most MAX_LOCATIONS usable places (setting must pass clean_setting); a scene with an unknown
+    or missing id stays in the place of the scene before it (the first scene: the first place); a place no scene uses
+    is dropped; a one-scene detour between two scenes of the same place is merged back (no back-and-forth).
+    Without "locations" the old single "setting" becomes the only place."""
+    locs: dict = {}
+    raw = data.get("locations") if isinstance(data, dict) else None
+    for it in raw if isinstance(raw, list) else []:
+        if not isinstance(it, dict) or len(locs) >= MAX_LOCATIONS:
+            continue
+        lid, setting = _loc_id(it.get("id")), clean_setting(it.get("setting"))
+        if not lid or lid in locs:
+            continue
+        if not setting:
+            info["rejected"].append(f"location {lid!r}: unusable setting")
+            continue
+        locs[lid] = (setting, clean_palette(it.get("sky"), it.get("ground")))
+    if not locs:
+        setting = clean_setting(data.get("setting")) if isinstance(data, dict) else ""
+        if not setting:
+            return {}, {}
+        locs["main"] = (setting, clean_palette(data.get("sky"), data.get("ground")))
+    order = list(locs)
+    where: dict = {}
+    prev = order[0]
+    for sid in scene_ids:
+        lid = _loc_id(loc_raw.get(sid))
+        if lid not in locs:
+            if loc_raw.get(sid) is not None and len(locs) > 1:
+                info["fixed"].append(f"scene {sid}: unknown location {loc_raw.get(sid)!r} -> {prev!r}")
+            lid = prev
+        where[sid] = prev = lid
+    ids = list(scene_ids)
+    for i in range(1, len(ids) - 1):                   # A B A -> A A A (a one-scene detour flickers)
+        a, b, c = where[ids[i - 1]], where[ids[i]], where[ids[i + 1]]
+        if a == c and b != a:
+            info["fixed"].append(f"scene {ids[i]}: one-scene detour to {b!r} merged into {a!r}")
+            where[ids[i]] = a
+    used = set(where.values())
+    return {k: v for k, v in locs.items() if k in used}, where
 
 
 def resolve_targets(directions: dict, keys: dict) -> dict:

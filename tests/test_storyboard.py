@@ -117,3 +117,92 @@ def test_old_two_value_directions_still_work():
     beats = beats_from_directions([("point", 1), ("idea", 6)], "một hai ba bốn năm sáu bảy tám chín", 6.0, 8.0, 300)
     assert [b.action for b in beats][:3] == ["walk", "talk", "point"] or [b.action for b in beats][:2] == ["walk", "point"]
     assert all(b.expr is None and b.aim == 0.0 for b in beats)
+
+
+# ------------------------------------------------------------------ v4 phase 2: one background per place
+from modules.ai.storyboard import check_locations
+from modules.video.render import CROSSFADE_S, LOCATION_FADE_S, fade_lengths
+from PIL import Image
+
+LOCS = [{"id": "cave", "setting": "a quiet prehistoric cave entrance in a green valley", "sky": ["#a8d0f0", "#eef4f8"],
+         "ground": "#9aa3b0"},
+        {"id": "Village Square", "setting": "a small wooden village with thatched huts and a dirt path"},
+        {"id": "library", "setting": "a calm modern library with tall bookshelves and big windows"},
+        {"id": "extra", "setting": "a fourth place that is over the limit of three"}]
+
+
+def _info():
+    return {"rejected": [], "fixed": []}
+
+
+def test_locations_are_cleaned_and_every_scene_gets_one():
+    info = _info()
+    raw = {0: "cave", 1: "cave", 2: "village_square", 3: "mars", 4: "library", 5: None}
+    locs, where = check_locations({"locations": LOCS}, raw, [0, 1, 2, 3, 4, 5], info)
+    assert list(locs) == ["cave", "village_square", "library"]              # at most 3, ids slugged
+    assert locs["cave"][1] is not None and locs["village_square"][1] is None  # colours optional
+    assert where == {0: "cave", 1: "cave", 2: "village_square", 3: "village_square", 4: "library", 5: "library"}
+    assert any("mars" in f for f in info["fixed"])
+
+
+def test_a_one_scene_detour_is_merged_and_unused_places_dropped():
+    info = _info()
+    locs, where = check_locations({"locations": LOCS[:3]}, {0: "cave", 1: "library", 2: "cave"}, [0, 1, 2], info)
+    assert set(where.values()) == {"cave"} and list(locs) == ["cave"]
+    assert any("detour" in f for f in info["fixed"])
+
+
+def test_old_answers_with_one_setting_still_give_one_place():
+    data = {"setting": "a calm modern library with tall bookshelves", "sky": ["#ffffff", "#eeeeee"], "ground": "#999999"}
+    locs, where = check_locations(data, {}, [0, 1], _info())
+    assert list(locs) == ["main"] and where == {0: "main", 1: "main"}
+    assert check_locations({"locations": [{"id": "x", "setting": "ruộng lúa"}]}, {}, [0], _info()) == ({}, {})
+
+
+def test_storyboard_returns_places_and_scenes_use_their_own_background():
+    ans = json.loads(ANSWER)
+    ans["locations"] = LOCS[:2]
+    for item, loc in zip(ans["scenes"], ("cave", "cave", "village_square")):
+        item["location"] = loc
+    b = plan_storyboard(FakeLLM(json.dumps(ans)), SCENES, "x")
+    assert b.scene_location == {0: "cave", 1: "cave", 2: "village_square"} and len(b.locations) == 2
+    assert b.setting == LOCS[0]["setting"]                                   # the first place is the video's setting
+    prof = analyse_topic("x", [s.narration for s in SCENES])
+    cave, village = Image.new("RGB", (1024, 576), (40, 120, 40)), Image.new("RGB", (1024, 576), (150, 90, 40))
+    comp = compose_topic_scenes(SCENES, prof, ST, scene_backdrops={0: cave, 1: cave, 2: village},
+                                locations=b.scene_location)
+    px = [comp[i].base.getpixel((640, 200)) for i in range(3)]
+    assert px[0] == px[1] and px[2] != px[0] and px[2][0] > px[0][0]         # the village scene shows the village
+    assert fade_lengths([comp[i] for i in range(3)]) == [CROSSFADE_S, CROSSFADE_S, LOCATION_FADE_S]
+
+
+def test_make_video_draws_one_background_per_place(tmp_path):
+    from modules.ai.backdrops import BackdropService
+    from modules.pipeline.sample_claims import get_sample_claims
+    from modules.video.make_video import make_video
+    from modules.video.voice import make_engine
+    from modules.voice_library.library import builtin_library
+    from tests.test_backdrops import FakeProvider
+
+    class Board:
+        name = "fake-board"
+
+        def complete(self, system, user):
+            assert system.startswith("You are the storyboard artist")
+            n = 30
+            return json.dumps({"domain": "generic", "locations": LOCS[:1] + LOCS[2:3], "scenes": [
+                {"scene": i, "location": "cave" if i < 3 else "library", "emotion": "curious",
+                 "objects": [{"key": "bulb", "word": 0}], "beats": [{"word": 0, "action": "talk"}]} for i in range(n)]})
+
+    voice = builtin_library().default("en")
+    engine = make_engine("silent", voice, 1.0, False, voice.planning_wpm(1.0))
+    prov = FakeProvider()
+    res = make_video("Make a 90-second animated video about how libraries began", get_sample_claims("sleep"), "unused.mp4",
+                     engine=engine, voice=voice, render=False, director=Board(),
+                     backdrops=BackdropService(prov, tmp_path))
+    assert res.ok, res.error
+    sb = res.report["storyboard"]
+    assert sb["backgrounds"] == {"cave": "ai", "library": "ai"}
+    prompts = [p for _, p in prov.calls]
+    assert len(prompts) == 2                                                 # one picture per place, no more
+    assert any("cave" in p for p in prompts) and any("library" in p for p in prompts)

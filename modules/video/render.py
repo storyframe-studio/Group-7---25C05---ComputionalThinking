@@ -30,6 +30,7 @@ from modules.video.voice import VoiceRecorder, build_audio_track, find_ffmpeg
 FADE_IN_S = 0.45          # reveal fade of one element
 LEAD_S = 0.15             # first element appears this long after the scene starts
 CROSSFADE_S = 0.30        # transition between scenes
+LOCATION_FADE_S = 0.70    # v4 phase 2: a longer, softer transition when the next scene is in another place
 ZOOM_END = 1.07           # PAN: zoom goes from 1.0 to this
 
 
@@ -137,6 +138,16 @@ def probe_duration(path: Path, ffmpeg: Optional[str] = None) -> float:
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
 
 
+def fade_lengths(scenes: list) -> list:
+    """Cross-fade (s) into each scene: LOCATION_FADE_S when the storyboard moves to another place, else CROSSFADE_S."""
+    out = []
+    for i, cs in enumerate(scenes):
+        loc = getattr(cs, "location", None)
+        prev = getattr(scenes[i - 1], "location", None) if i else None
+        out.append(LOCATION_FADE_S if (i and loc and prev and loc != prev) else CROSSFADE_S)
+    return out
+
+
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
                  progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY) -> dict:
@@ -155,6 +166,7 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
     srt_path.write_text(to_srt(cues), encoding="utf-8")
 
     renderers = []
+    fades = fade_lengths([composed[e.scene_id] for e in entries])   # v4: cross-fade length into each scene
     for i, e in enumerate(entries):
         cs = composed[e.scene_id]
         if hasattr(cs, "make_renderer"):                   # ANIMATION: cut-out layers (modules/video/animation.py)
@@ -185,8 +197,8 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
                     for f in range(f0, f1):
                         t = (f - f0) / fps
                         arr = r.frame(t)
-                        if idx > 0 and prev_last is not None and t < CROSSFADE_S:
-                            a = t / CROSSFADE_S
+                        if idx > 0 and prev_last is not None and t < fades[idx]:
+                            a = t / fades[idx]
                             arr = (prev_last.astype(np.float32) * (1 - a) + arr.astype(np.float32) * a).astype(np.uint8)
                         if burn_subtitles and cues:
                             ta = f / fps

@@ -204,6 +204,7 @@ class TopicScene:
     clips: Optional[dict] = None                               # mocap clips by action (modules/video/mocap.py)
     tags: tuple = ()                                           # drawing variants of the video (TopicProfile.tags)
     mood: Optional[str] = None                                 # v4 storyboard: the figure's resting face in this scene
+    location: Optional[str] = None                             # v4 phase 2: the storyboard place (render: longer fade)
     _built: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -303,7 +304,8 @@ class TopicScene:
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
                         backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
-                        palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False) -> TopicScene:
+                        palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False,
+                        location: Optional[str] = None) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints,
                              plan_first=plan_first)
@@ -322,24 +324,30 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,
                       accent2=accent2, trend=trend, vietnamese=profile.vietnamese, layout=f"cutout:{plan.prop}",
                       requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags),
-                      mood=mood)
+                      mood=mood, location=location)
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
                          directions: Optional[dict] = None, clips: Optional[dict] = None,
                          backdrop: Optional[Image.Image] = None, variant: int = 0,
                          picks: Optional[dict] = None, palette: Optional[tuple] = None,
-                         moods: Optional[dict] = None, plan_first: bool = False) -> dict[int, TopicScene]:
+                         moods: Optional[dict] = None, plan_first: bool = False,
+                         scene_backdrops: Optional[dict] = None, scene_palettes: Optional[dict] = None,
+                         locations: Optional[dict] = None) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
     picks: scene_id -> [(object key, word index)] from the AI object picker (optional); the keys may be AI-designed
-    objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional)."""
+    objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional).
+    v4 phase 2: scene_backdrops / scene_palettes / locations (scene_id -> picture / colours / place id) give each scene
+    the background of ITS place; scenes missing from them use `backdrop` / `palette`."""
     out: dict[int, TopicScene] = {}
     recent: list[tuple] = []
     total = len(scenes)
     for i, sc in enumerate(scenes):
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
-                                 backdrop=backdrop, variant=variant, hints=(picks or {}).get(sc.scene_id, ()),
-                                 palette=palette, mood=(moods or {}).get(sc.scene_id), plan_first=plan_first)
+                                 backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop), variant=variant,
+                                 hints=(picks or {}).get(sc.scene_id, ()),
+                                 palette=(scene_palettes or {}).get(sc.scene_id, palette), mood=(moods or {}).get(sc.scene_id),
+                                 plan_first=plan_first, location=(locations or {}).get(sc.scene_id))
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out
