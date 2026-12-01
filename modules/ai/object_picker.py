@@ -17,7 +17,8 @@ Safety rules (like the AI director, the model only picks from a menu; it never d
     per video). It also returns a people-free SETTING and colours for the background of the video (kits/backdrops);
   * `pick_objects` never raises: a provider error gives no picks and a note, and the video is made as before.
 Privacy: the narration is sent to an online LLM, so callers must have the user's consent (same as the AI director).
-ASSUMPTION (not measured): the prompt wording and MAX_PER_SCENE = 3.
+ASSUMPTION (not measured): the prompt wording, MAX_PER_SCENE = 3 and MAX_NEW = 6 (v4: was 4; the picker preferred
+far-fetched menu objects - a house for 'a village craftsman' - over asking for the real thing).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from modules.visual_engine.objects import OBJECTS
 from modules.visual_engine.topic import CONCEPTS, DOMAINS
 
 MAX_PER_SCENE = 3
-MAX_NEW = 4                                          # different AI-designed objects per video (object_designer.py)
+MAX_NEW = 6                                          # different AI-designed objects per video (object_designer.py)
 
 
 def catalog() -> list[dict]:
@@ -49,13 +50,22 @@ def catalog() -> list[dict]:
 
 SYSTEM = """You choose the pictures of a 2D explainer video. Every picture is an object drawn by code from a FIXED menu.
 For each scene you get the narration with every word numbered ("0:The 1:engine 2:roars ...").
-Pick 1 to {max_n} objects from the menu that best SHOW what the narrator says in that scene, each tied to the word
-at which it should appear. Prefer objects that depict the concrete thing being talked about; use a symbolic object
-(magnifier for curiosity, gem for luxury, trophy for success, shield for safety, house for home) only when nothing
-concrete fits. At most one object with "wide": true per scene. Different scenes may reuse objects, but vary them.
-NEW OBJECTS: when the narration is about a CONCRETE thing that is NOT on the menu (a guitar, a volcano, a race track,
-an espresso machine...), ask for it instead of a far-fetched menu object: {{"new":"guitar","word":5}}. A new object is
-an English noun of 1 to 3 words naming ONE drawable thing (no people, no body parts, no text, no brands or logos).
+Pick 1 to {max_n} objects that best SHOW what the narrator says in that scene, each tied to the word at which it
+should appear. Fewer is better than a weak one: ONE object that shows the exact thing beats two vague ones.
+ORDER OF PREFERENCE for every scene:
+ 1. the concrete thing the sentence NAMES, if it is on the menu (book for "a book", animal for "an elephant");
+ 2. else a NEW object for that concrete thing (see below) - e.g. "woven basket" for "weaving baskets", "stone tool"
+    for "holding a stone", "rope" for "tying a rope", "shirt button" for "buttoning a shirt", "telescope", "volcano";
+ 3. only when the sentence names nothing concrete, a symbolic menu object (magnifier = observing/curiosity,
+    bulb = idea/imagining, gem = luxury, trophy = success, shield = safety, clock = time, heart = feelings).
+Never use a menu object for something it does NOT show: "animal" is a four-legged beast, never people or a human group;
+"house" is one home, not a village of workers; "sound" is a loudspeaker, not a person talking. PEOPLE (a group, a child,
+a teacher, a craftsman) are acted by the stick-figure presenter: do not show them with objects - show the THING they
+use or make instead. At most one object with "wide": true per scene. Do not show the same object in more than 3 scenes
+of the video, and never in two scenes in a row unless the narration names it again.
+NEW OBJECTS: {{"new":"woven basket","word":5}} - an English noun of 1 to 3 words naming ONE drawable thing (an object, a
+tool, a plant, a building, an animal species, a single hand holding a tool is fine; no people, no faces, no text, no
+brands or logos). Ask for one whenever step 2 applies, instead of a far-fetched menu object.
 Use at most {max_new} different new names in the whole video and reuse the same name in other scenes.
 Also choose the topic domain of the whole video from: {domains}.
 Also describe the SETTING: one people-free place where this topic happens, as the background of the video

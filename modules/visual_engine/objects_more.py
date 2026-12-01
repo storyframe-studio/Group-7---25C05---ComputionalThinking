@@ -302,7 +302,9 @@ def magnifier(c: Ctx) -> list[Layer]:
         _circle(d, k, (70, 70), 52, outline=_mix(c.accent, METAL, 0.4), width=6)
         d.arc(tuple(v * k for v in (32, 32, 108, 108)), 200, 250, fill=WHITE, width=int(6 * k))
     y0 = c.gy - 220
-    xs = sample(lambda f: c.x - 20 + 90 * math.sin(2 * math.pi * 1.1 * f), c.u0, 1.0, 40)
+    amp = min(90.0, max(30.0, c.slot_w * 0.25))                     # v4: the sweep stays inside the stage
+    xc = min(max(c.x - 20, c.x0 + 70 + amp), c.x1 - 100 - amp)
+    xs = sample(lambda f: xc + amp * math.sin(2 * math.pi * 1.1 * f), c.u0, 1.0, 40)
     ys = sample(lambda f: y0 + 34 * math.sin(2 * math.pi * 2.2 * f), c.u0, 1.0, 40)
     pin = _in(c)
     return [Layer("magnifier", spr(("magnifier", c.accent), (170, 170), (70, 70), draw), lin(xs), lin(ys),

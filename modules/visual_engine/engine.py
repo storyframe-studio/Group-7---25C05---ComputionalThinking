@@ -30,7 +30,8 @@ MAX_OBJECTS = 3
 MAX_OBJECTS_WITH_WIDE = 2
 RECENT = 2                                       # a scene may not repeat the object set of the last RECENT scenes
 STAGE_MARGIN = 100
-RELAX_REPEAT = True                              # v3: when no fresh object exists, differing from the LAST scene is enough
+FILLER_ONLY_WHEN_EMPTY = True                    # v4: no filler object next to an object the narration mentions
+RELAX_REPEAT = True                             # v3: when no fresh object exists, differing from the LAST scene is enough
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,9 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
     # filler: first what the whole video talks about (a car video shows cars, gauges...), then the domain kit
     pool = list(dict.fromkeys([k for k in profile.concepts[:4] if k in OBJECTS] + [k for k in POOLS[profile.domain] if k in OBJECTS]))
     keys = [c.key for c in chosen]
-    want = 1 if _wide(keys) else 2
+    # v4: a scene that already shows what the narrator says gets NO filler (a filler next to it is noise and made the
+    # video's most frequent concept - e.g. the brain - appear in almost every scene). Empty scenes still get two.
+    want = 1 if (_wide(keys) or (FILLER_ONLY_WHEN_EMPTY and chosen)) else 2
     if explain_pattern == "trend" and "bars_up" in pool and "bars_up" not in keys and len(chosen) < cap and not _wide(keys):
         chosen.append(Choice("bars_up", None))
     avoid = {k for sig in recent for k in sig}
@@ -97,7 +100,8 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
     while len(chosen) < want and i < 2 * len(pool):             # top up from the domain pool, rotating with the scene index
         k = pool[(index * 2 + i) % len(pool)]
         i += 1
-        if k in [c.key for c in chosen] or (k in avoid and i <= len(pool)) or (_wide([c.key for c in chosen] + [k]) and chosen):
+        # v4: a filler is never a wide object - an animal walking through a scene about people reads as "people = animals"
+        if k in [c.key for c in chosen] or (k in avoid and i <= len(pool)) or OBJECTS[k].wide:
             continue
         chosen.append(Choice(k, None))
     sig = tuple(sorted(c.key for c in chosen))

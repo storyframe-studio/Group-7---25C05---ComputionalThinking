@@ -15,6 +15,11 @@ import unicodedata
 _VI_MARKS = re.compile(r"[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]")
 
 
+# English keywords that are also ordinary Vietnamese syllables ("song song" = parallel, "loan" = spread/phoenix):
+# ignored in Vietnamese text, where they almost never mean the English word.
+VI_FALSE_FRIENDS = frozenset({"song", "loan"})
+
+
 def fold(s: str) -> str:
     """lower-case, no diacritics (đ -> d)."""
     s = unicodedata.normalize("NFC", s).lower().replace("đ", "d")
@@ -45,9 +50,13 @@ def find_keywords(words: list[str], keywords: list[str], vietnamese: bool) -> in
         k = unicodedata.normalize("NFC", kw.lower()) if vietnamese else fold(kw)
         parts = k.split()
         n = len(parts)
-        # prefix matching ("animal" -> "animals") only where it is safe: Vietnamese text, or an English keyword.
-        # A Vietnamese keyword with diacritics, folded ("trả" -> "tra"), must match a whole word, else it hits "travel".
-        prefix_ok = (vietnamese or kw.isascii()) and not exact
+        # prefix matching ("animal" -> "animals") only for ENGLISH keywords. A Vietnamese word is one syllable, so a
+        # prefix is another word: "giá" (price) must not hit "giác" (cảm giác), "thú" (animal) not "thúc" (thúc đẩy),
+        # "nghĩ" not "nghĩa", "trả" not "trải". A folded Vietnamese keyword ("trả" -> "tra") must not hit "travel".
+        # In Vietnamese text an English keyword also needs 4+ letters to prefix-match ("sun" must not hit "sung").
+        if vietnamese and kw in VI_FALSE_FRIENDS:
+            continue
+        prefix_ok = kw.isascii() and not exact and (not vietnamese or len(kw) >= 4)
         for i in range(len(ws) - n + 1):
             if all((ws[i + j].startswith(parts[j]) if (j == n - 1 and len(parts[j]) >= 3 and prefix_ok)
                     else ws[i + j] == parts[j]) for j in range(n)):

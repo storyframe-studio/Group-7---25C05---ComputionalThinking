@@ -27,6 +27,7 @@ from modules.video.animation import (GREY, INK, WHITE, YELLOW, Layer, Track, _ci
 SKY = (80, 150, 230)
 GREEN = (84, 170, 98)
 BROWN = (160, 112, 70)
+RED_RIBBON = (214, 70, 70)
 
 
 @dataclass(frozen=True)
@@ -474,6 +475,9 @@ def animal(c: Ctx) -> list[Layer]:
     leg = spr(("leg", col), (26, 80), (13, 6), lambda d, k: _rrect(d, k, (4, 2, 22, 76), 8, fill=col, outline=INK, width=4))
     tail = spr(("tail", col), (40, 40), (4, 20), lambda d, k: _line(d, k, (4, 20), (34, 8), INK, 6))
     x_a, x_b = c.x0 + 130, c.x1 - 130
+    if c.partners:                     # v4: with company it walks inside its own slot, never through the other objects
+        half = max(40.0, c.slot_w / 2 - 135)
+        x_a, x_b = c.x - half, c.x + half
     path = sample(lambda f: x_a + (x_b - x_a) * f, c.u0, 1.0, 30)
     by = c.gy - 108
     cycles = max(3.0, 9 * (1.0 - c.u0))
@@ -723,16 +727,39 @@ def signal(c: Ctx) -> list[Layer]:
 
 
 def book(c: Ctx) -> list[Layer]:
-    def page(left: bool):
+    """v4: a real open book - coloured hard cover, curved pages with text lines, a spine and a ribbon - instead of two
+    loose sheets of paper (which read as 'documents'). It opens on the narrator's word, then breathes gently."""
+    cover = _mix(c.accent, (60, 70, 110), 0.25)
+    paper, edge = (255, 252, 242), (226, 218, 198)
+
+    def half(left: bool):
         def draw(d, k):
-            _rrect(d, k, (2, 2, 98, 118), 6, fill=WHITE, outline=INK, width=4)
-            for yy in (24, 44, 64, 84):
-                _line(d, k, (16, yy), (84, yy), GREY, 5)
-        return spr(("page", left), (100, 120), (100 if left else 0, 120), draw)
-    u1 = _end(c.u0, 0.3)
-    y = c.gy - 40
-    return [Layer("page_l", page(True), hold(c.x - 2), hold(y), scale=hold(1.5), rot=Track(((0.0, -55.0), (c.u0, -55.0), (u1, 8.0))), alpha=Track(fade(c.u0, c.u0 + 0.04)), z=5),
-            Layer("page_r", page(False), hold(c.x + 2), hold(y), scale=hold(1.5), rot=Track(((0.0, 55.0), (c.u0, 55.0), (u1, -8.0))), alpha=Track(fade(c.u0, c.u0 + 0.04)), z=5)]
+            sgn = -1 if left else 1
+            ox = 112 if left else 0                                   # the spine is at x = ox
+            def X(v):                                                 # v: distance from the spine
+                return ox + sgn * v
+            _polyw(d, k, [(X(0), 18), (X(108), 10), (X(108), 132), (X(0), 140)], fill=cover, outline=INK, width=5)
+            for j, col in ((10, edge), (5, edge)):                    # page block edges under the top page
+                _polyw(d, k, [(X(2), 12 + j * 0.4), (X(100 - j * 0.2), 6 + j), (X(100 - j * 0.2), 124 + j * 0.3),
+                              (X(2), 132 + j * 0.2)], fill=col, outline=None)
+            top = [(X(2), 10)] + [(X(2 + 96 * t / 8), 10 - 8 * math.sin(math.pi * t / 8) - 2 * t / 8) for t in range(1, 9)]
+            _polyw(d, k, top + [(X(98), 122), (X(2), 130)], fill=paper, outline=INK, width=4)
+            for i, yy in enumerate((30, 46, 62, 78, 94, 110)):
+                ln = 70 if i % 3 != 2 else 46
+                _line(d, k, (X(16), yy), (X(16 + ln), yy - 2), (150, 158, 176), 4)
+            _line(d, k, (X(1), 12), (X(1), 130), _mix(edge, INK, 0.25), 3)   # gutter shade
+            if not left:
+                _polyw(d, k, [(70, 0), (82, 0), (82, 34), (76, 28), (70, 34)], fill=RED_RIBBON, outline=INK, width=3)
+        return spr(("book_half", left, cover), (114, 146), (112 if left else 2, 140), draw)
+
+    sc = max(1.0, min(1.35, c.slot_w * 0.95 / 230))                  # never wider than its slot
+    u1 = _end(c.u0, 0.25)
+    y = c.gy - 30
+    al = Track(fade(c.u0, c.u0 + 0.04))
+    breathe = Track(join(((0.0, sc),), wiggle(sc, 0.025 * sc * c.energy, 2.0, u1, 1.0, 8)))
+    out = [Layer("book_l", half(True), hold(c.x), hold(y), scale=breathe, rot=Track(((0.0, -70.0), (c.u0, -70.0), (u1, 4.0))), alpha=al, z=5),
+           Layer("book_r", half(False), hold(c.x), hold(y), scale=breathe, rot=Track(((0.0, 70.0), (c.u0, 70.0), (u1, -4.0))), alpha=al, z=5)]
+    return out
 
 
 def bulb(c: Ctx) -> list[Layer]:

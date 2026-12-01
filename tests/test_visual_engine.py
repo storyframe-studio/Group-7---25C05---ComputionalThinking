@@ -312,3 +312,47 @@ def test_subtitle_cues_keep_the_original_words_case_and_punctuation():
         assert " ".join(cues) == t and len(cues) > 1
         assert all(c[:1].islower() for c in cues[1:])                              # no capital letter mid-sentence
         assert not cues[0].split()[-1].lower().strip(",") in ("so", "and", "which")  # no cue ends on a linking word
+
+
+# ------------------------------------------------------------------ v4: object quality fixes
+def test_vietnamese_keywords_match_whole_syllables_only():
+    # a Vietnamese syllable prefix is another word: "giá"/"giác", "thú"/"thúc", "nghĩ"/"nghĩa", "trả"/"trải"
+    assert find_concepts("Cảm giác được thúc đẩy, trải nghiệm có ý nghĩa", True) == []
+    assert find_concepts("song song với nhau, bổ sung lương thực", True) == [("food", 6)]
+    assert [k for k, _ in find_concepts("Các loài vật và con quạ", True)] == ["animal", "bird"]
+    assert [k for k, _ in find_concepts("Giá cả tăng", True)][:1] == ["tag"]
+
+
+def test_no_filler_next_to_an_object_the_narration_names():
+    prof = analyse_topic("Vì sao con người có trí khôn?", ["Bộ não giúp ghi nhớ", "Một cuốn sách giữ ý tưởng"])
+    ch = select_objects("Một cuốn sách giữ lại kinh nghiệm", "", prof, 3, "example", [])
+    assert [c.key for c in ch] == ["book"]                       # no brain/bulb filler beside the book
+    empty = select_objects("Chính sự kết hợp ấy giúp chúng ta", "", prof, 4, "example", [])
+    assert len(empty) == 2                                        # an empty scene still gets something to look at
+
+
+def _xs(layers):
+    return [v for l in layers for _, v in l.x.keys]
+
+
+def test_animal_with_company_stays_in_its_own_slot():
+    c = Ctx(x=900, gy=GROUND_Y, u0=0.1, accent=(200, 80, 80), accent2=(80, 80, 200), slot_w=380, x0=520, x1=1180,
+            partners=(710,))
+    xs = _xs(OBJECTS["animal"].build(c))
+    assert min(xs) > 710 + 40                                    # never walks over the partner object
+    alone = _xs(OBJECTS["animal"].build(Ctx(x=850, gy=GROUND_Y, u0=0.1, accent=(1, 1, 1), accent2=(1, 1, 1), x0=520, x1=1180)))
+    assert max(alone) - min(alone) > 500                         # alone it still crosses the stage
+
+
+def test_magnifier_sweep_stays_inside_the_stage():
+    c = Ctx(x=140, gy=GROUND_Y, u0=0.1, accent=(200, 80, 80), accent2=(80, 80, 200), slot_w=250, x0=100, x1=760)
+    assert min(_xs(OBJECTS["magnifier"].build(c))) >= 100 + 70
+
+
+def test_book_is_a_bound_book_not_two_loose_sheets():
+    layers = OBJECTS["book"].build(Ctx(x=640, gy=GROUND_Y, u0=0.1, accent=(200, 80, 80), accent2=(80, 80, 200)))
+    assert {l.name for l in layers} == {"book_l", "book_r"}
+    import numpy as np
+    a = np.asarray(layers[0].sprite)
+    red = (a[..., 0] > 150) & (a[..., 1] < 120) & (a[..., 3] > 200)
+    assert red.sum() > 200                                       # the coloured cover shows around the pages

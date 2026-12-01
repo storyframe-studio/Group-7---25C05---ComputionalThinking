@@ -35,8 +35,9 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
     "bars_up": (("economy", "tech"), ["inflation", "growth", "increase", "rise", "rising", "decrease", "decline",
                                       "fall", "trend", "gdp", "lạm phát", "tăng", "giảm", "tăng trưởng", "xu hướng"]),
     "animal": (("nature",), ["animal", "deer", "elephant", "wildlife", "mammal", "herd", "migration", "động vật",
-                             "thú", "voi", "hươu", "di cư"]),
-    "bird": (("nature",), ["bird", "fly", "flight", "wing", "chim", "bay", "cánh"]),
+                             "thú", "voi", "hươu", "di cư", "loài vật", "con vật", "vật nuôi", "khỉ", "tinh tinh", "chó", "mèo",
+                             "monkey", "chimpanzee", "ape$", "apes$"]),
+    "bird": (("nature",), ["bird", "fly", "flight", "wing", "crow", "chim", "bay", "cánh", "quạ"]),
     "fish": (("nature",), ["fish", "ocean", "sea", "river", "aquatic", "cá", "biển", "sông", "đại dương"]),
     "tree": (("nature",), ["tree", "forest", "wood", "cây", "rừng", "cây cối"]),
     "sprout": (("nature",), ["plant", "seed", "sprout", "germinat", "photosynthesis", "crop", "harvest", "hạt",
@@ -91,7 +92,7 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
                                      "máy ảnh", "quay phim", "bộ phim", "bức ảnh", "ống kính"]),
     "food": (("generic", "nature"), ["food", "eat$", "eating", "meal", "cook", "dish", "rice", "nutrition", "breakfast",
                                      "lunch", "dinner", "món ăn", "thức ăn", "đồ ăn", "ăn uống", "ăn", "nấu", "cơm",
-                                     "bữa", "dinh dưỡng", "phở", "ẩm thực"]),
+                                     "bữa", "dinh dưỡng", "phở", "ẩm thực", "lương thực"]),
     "gem": (("economy", "generic"), ["luxury", "diamond", "jewel", "rich$", "wealth", "precious", "rare$", "sang trọng",
                                      "xa xỉ", "giàu", "kim cương", "đá quý", "quý hiếm", "hiếm", "đẳng cấp", "trang sức"]),
     "shield": (("tech", "generic"), ["safe$", "safety", "security", "secure", "protect", "defen", "privacy", "an toàn",
@@ -103,6 +104,7 @@ EXCLUDE: dict[str, list[str]] = {
     "car": ["xe đạp"],                                   # a bicycle is not a car
     "bird": ["máy bay", "chuyến bay"],                   # "bay" inside "máy bay" is the plane
     "sound": ["vang danh", "rượu vang"],
+    "coin": ["lương thực"],                              # food supplies, not a salary
 }
 # words that pick a drawing variant for the whole video (TopicProfile.tags -> engine._variant)
 TAGS: dict[str, list[str]] = {
@@ -110,6 +112,7 @@ TAGS: dict[str, list[str]] = {
     "music": ["music", "song", "concert", "âm nhạc", "bài hát", "nhạc", "ca sĩ"],
 }
 CONCEPT_DOMAINS = {k: v[0] for k, v in CONCEPTS.items()}
+GENERIC_RATIO = 0.5                 # v4: a domain needs at least half the score of the generic words (assumption)
 
 _RISE = ["rise", "rising", "increase", "grow", "climb", "higher", "tăng", "dâng", "cao hơn"]
 _FALL = ["fall", "decline", "decrease", "drop", "lower", "giảm", "hạ", "thấp hơn", "mất giá"]
@@ -208,7 +211,10 @@ def analyse_topic(topic: str, claim_texts: list[str]) -> TopicProfile:
             for d in doms:
                 scores[d] += weight / len(doms)
     best = max((d for d in DOMAINS if d != "generic"), key=lambda d: (scores[d], -DOMAINS.index(d)))
-    domain = best if scores[best] >= 2.0 else "generic"
+    # v4: a specific domain must also hold its own against the generic words: "Why are humans intelligent?" mentions
+    # the brain (a sleep concept) once but books, ideas and learning many times - it is not a sleep video (the
+    # presenter wore a nightcap and the filler showed moons and stars).
+    domain = best if scores[best] >= 2.0 and scores[best] >= GENERIC_RATIO * scores["generic"] else "generic"
     scores["generic"] = max(scores["generic"], 0.0)
     words = T.tokens(all_text)
     audience = next((a for a, cues in _AUDIENCE.items() if T.find_keywords(words, cues, vn) is not None), "general")

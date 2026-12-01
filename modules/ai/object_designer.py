@@ -16,7 +16,7 @@ Safety and robustness rules (the model only DESCRIBES shapes; code draws and ani
   * `design_objects` never raises: a provider error or a bad design simply leaves that object out (the scene keeps
     the menu objects).
 Privacy: only the object NAMES and the topic are sent (the narration was already sent by the picker, same consent).
-ASSUMPTIONS (not measured): the prompt wording, MAX_NEW = 4.
+ASSUMPTIONS (not measured): the prompt wording, MAX_NEW = 6.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ from modules.ai.net import AIError
 from modules.ai.reader import _complete, _extract_json
 from modules.visual_engine import glyphs as G
 
-MAX_NEW = 4
-VERSION = 1                        # bump to ignore the cached designs (new prompt)
+MAX_NEW = 6
+VERSION = 2                        # bump to ignore the cached designs (new prompt) - v2: richer detail rules
 
 SYSTEM = """You are an illustrator for a flat 2D cartoon explainer video. Draw each requested OBJECT as one small SVG icon.
 Rules for every SVG:
@@ -39,10 +39,14 @@ Rules for every SVG:
 - ONLY these elements: <g> <path> <circle> <ellipse> <rect> <polygon> <polyline> <line>; transform is allowed
 - flat solid fill colours given as #rrggbb (2 to 6 colours, friendly and saturated); add a lighter shape or two as
   highlights and a darker shape for shade, so the object looks solid, not flat
-- 6 to 30 shapes, big simple forms first, then details on top; the shapes must touch/overlap to form ONE recognisable object
+- 10 to 40 shapes, big simple forms first, then details on top; the shapes must touch/overlap to form ONE recognisable object
+- draw the FEATURES that make it recognisable at a glance (a woven basket shows the criss-cross weave and a handle, a rope
+  shows a coil with twisted strands, a stone tool shows chipped facets, a telescope shows the tube, lens and tripod);
+  a child must be able to name it without any caption
+- a hand holding a tool is allowed (simple cartoon hand, skin tone #f2c6a0), but no people, no faces
 - do NOT draw outlines yourself (no stroke on filled shapes) - code adds a bold outline; use stroke only for thin
   parts such as strings, wires, antennas, handles (stroke-width 4-8, fill="none")
-- NO text, letters, numbers, logos, brand marks, faces of real people, flags or symbols with meaning beyond the object
+- NO text, letters, numbers, logos, brand marks, faces, flags or symbols with meaning beyond the object
 Also choose how it moves from this list and whether it stands on the ground (true) or is drawn in the air (false):
 {motions}
 Answer with JSON only:

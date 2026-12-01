@@ -130,7 +130,8 @@ def test_picker_returns_new_objects_setting_and_palette():
     res = pick_objects(FakeLLM(ans), [sc("The guitar sounds loud tonight", 0), sc("Drums keep the beat", 1)], "rock music")
     assert res.new[0] == [("electric guitar", 1)]
     assert res.picks[0] == [("sound", 3)]
-    assert len(res.info["new_objects"]) == 4                              # MAX_NEW different names per video
+    from modules.ai.object_picker import MAX_NEW
+    assert len(res.info["new_objects"]) == min(5, MAX_NEW)               # 5 names asked, at most MAX_NEW per video
     assert "people" not in res.setting and res.setting.startswith("a concert stage")
     assert res.palette == ((42, 32, 64), (90, 64, 128), (48, 40, 58))
 
