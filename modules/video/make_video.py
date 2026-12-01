@@ -211,6 +211,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
     total_scenes = len(res.scenes)
     director_info: dict = {}                         # AI director (modules/ai/director.py), ANIMATION only
     picker_info: dict = {}                           # AI object picker (modules/ai/object_picker.py), ANIMATION only
+    storyboard_info: dict = {}                       # v4: AI storyboard (modules/ai/storyboard.py), ANIMATION only
     ai_mode, ai_fallback = False, ""                 # ANIMATION drawn from AI pictures (modules/video/ai_animation.py)
     if fmt == OutputFormat.INFOGRAPHIC:
         pictures: dict = {}                         # AI pictures (modules/ai): one per scene, made from the claim itself
@@ -225,12 +226,25 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         problems = [p for cs in composed.values() for p in check_labels(cs)]
     elif fmt == OutputFormat.ANIMATION:
         composed, directions, clips = None, {}, {}
-        if director is not None and not (art is not None and visuals):      # AI pictures do not use the stick figure
+        board = None                                 # v4: AI storyboard = objects + gestures + faces in ONE plan
+        if director is not None and visual_engine and not (art is not None and visuals):
+            from modules.ai.storyboard import plan_storyboard
+            if progress:
+                progress(0.0, "AI storyboard")
+            board = plan_storyboard(director, res.scenes, request_text)
+            storyboard_info = board.info
+            if board.ok:
+                directions = board.directions
+                director_info = {"provider": board.info.get("provider"), "source": "storyboard",
+                                 "scenes_directed": len(board.directions)}
+            else:
+                board = None                         # failed: the separate director + object picker, as before
+        if director is not None and board is None and not (art is not None and visuals):   # AI pictures: no figure
             from modules.ai.director import direct_scenes
             dres = direct_scenes(director, res.scenes)
             directions, director_info = dres.directions, dres.info
-            if mocap is not None and directions:       # motion capture: one clip per DISTINCT directed action, fixed prompts only
-                clips = mocap.clips_for([a for beats in directions.values() for a, _ in beats])
+        if director is not None and mocap is not None and directions:   # motion capture: one clip per DISTINCT action
+            clips = mocap.clips_for([b[0] for beats in directions.values() for b in beats])
         if art is not None and visuals:             # AI pictures cut out and animated by code; all-or-nothing (policy A)
             from modules.video.ai_animation import collect_pictures, compose_ai_scenes
             pictures, ai_fallback = collect_pictures(art, res.scenes, visuals, progress=progress)
@@ -244,8 +258,13 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
             picks: dict = {}
             setting, palette = "", None
             if director is not None:                  # AI object picker: same LLM and consent as the AI director
-                from modules.ai.object_picker import pick_objects
-                pres = pick_objects(director, res.scenes, request_text)
+                if board is not None:                 # v4: the storyboard already chose the objects (no 2nd call)
+                    from modules.ai.object_picker import PickResult
+                    pres = PickResult(dict(board.picks), board.domain, new=dict(board.new), setting=board.setting,
+                                      palette=board.palette, info={"source": "storyboard"})
+                else:
+                    from modules.ai.object_picker import pick_objects
+                    pres = pick_objects(director, res.scenes, request_text)
                 picks, picker_info = pres.picks, pres.info
                 if profile.domain == "generic" and pres.domain and pres.domain != "generic":
                     profile = replace(profile, domain=pres.domain)
@@ -266,6 +285,9 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                         if extra:                     # new objects first: they show the concrete thing being talked about
                             have = {k for k, _ in extra}
                             picks[sid] = extra + [(k, w) for k, w in picks.get(sid, []) if k not in have]
+                    if board is not None:             # gestures aimed at a new object -> its registered key
+                        from modules.ai.storyboard import resolve_targets
+                        directions = resolve_targets(directions, dres.keys)
                     custom = tuple(dict.fromkeys(dres.keys.values()))
                     if custom:                        # filler of other scenes: the video's own objects before the domain kit
                         profile = replace(profile, concepts=custom + tuple(k for k in profile.concepts if k not in custom))
@@ -276,8 +298,12 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                     progress(0.0, f"AI background ({profile.domain})")
                 backdrop_img = backdrops.get(profile.domain, setting)
                 variant = backdrop_variant(request_text + " " + " ".join(c.text for c in res.selection.claims))
+            if board is not None and not pres.new:    # no new objects: targets are menu keys (or dropped)
+                from modules.ai.storyboard import resolve_targets
+                directions = resolve_targets(directions, {})
             composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant,
-                                            picks=picks, palette=palette)
+                                            picks=picks, palette=palette,
+                                            moods=board.moods if board is not None else None, plan_first=board is not None)
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)
@@ -310,6 +336,8 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         report["director"] = director_info
     if picker_info:
         report["object_picker"] = picker_info
+    if storyboard_info:
+        report["storyboard"] = storyboard_info
     if mocap is not None and director_info:
         report["mocap"] = mocap.summary()
     if art is not None and fmt == OutputFormat.INFOGRAPHIC:

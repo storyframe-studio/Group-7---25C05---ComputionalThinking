@@ -45,6 +45,7 @@ ACTION_HELP = {
     "angry": "frustration, something unfair or a bad habit (use rarely)",
     "nervous": "risk, danger, a worrying number, an awkward truth",
     "smug": "a confident claim, 'easy', 'I told you so'",
+    "present": "opening the hand towards the object being introduced ('this is...', 'look at...')",
 }
 ALLOWED = tuple(a for a in ACTION_HELP if a in ACTIONS and a not in MOVING)
 

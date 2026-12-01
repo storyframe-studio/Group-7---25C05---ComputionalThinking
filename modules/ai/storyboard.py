@@ -1,0 +1,257 @@
+"""AI storyboard (ANIMATION, v4 phase 1): ONE LLM call plans every scene - the objects, the stick figure's gestures
+AND its faces - so they agree with each other and with the narration.
+
+Before, three separate calls each read the narration on their own (director.py = gestures, object_picker.py = objects,
+backdrops = setting), so the figure could point at nothing, smile at bad news or wave at an object that appears later.
+Here one answer decides everything per scene:
+
+    {"domain": "generic", "setting": "...", "sky": ["#..", "#.."], "ground": "#..",
+     "scenes": [{"scene": 9, "emotion": "curious",
+                 "objects": [{"key": "bulb", "word": 3}, {"new": "stone tool", "word": 10}],
+                 "beats": [{"word": 0, "action": "talk", "face": "think"},
+                           {"word": 10, "action": "present", "face": "happy", "target": "stone tool"}]}]}
+
+Code then makes the plan CONSISTENT (the model only proposes, code decides):
+  * every value must be on its menu (objects.OBJECTS / new names, director.ALLOWED, stickman.EXPRESSIONS);
+  * a gesture that aims at an object ("point"/"present") gets a target that is IN the scene; without one it aims at the
+    object shown at that moment (with no planned object at all it aims at what the keyword rules show);
+  * an object never appears AFTER the gesture that shows it: its word is moved to the gesture's word;
+  * a beat without a face gets the scene's emotion; the emotion is also the figure's resting face (mood).
+`plan_storyboard` never raises: a provider error gives no plan and a note; the caller then uses the old separate
+director + object picker (or the keyword rules). Privacy: same consent as the director (the narration is sent).
+ASSUMPTIONS (not measured): the prompt wording, MAX_BEATS = 5, EMOTIONS -> faces table.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Optional, Sequence
+
+from modules.ai.director import ACTION_HELP, ALLOWED
+from modules.ai.llm import LLM
+from modules.ai.net import AIError
+from modules.ai.object_picker import MAX_NEW, MAX_PER_SCENE, _check as _check_objects, catalog, clean_palette, clean_setting
+from modules.ai.reader import _complete, _extract_json
+from modules.video.stickman import AIMED, EXPRESSIONS
+from modules.visual_engine.topic import DOMAINS
+
+MAX_BEATS = 5
+# the scene's feeling -> the figure's resting face (stickman.EXPRESSIONS)
+EMOTIONS = {"neutral": "neutral", "curious": "think", "thoughtful": "think", "happy": "happy", "excited": "laugh",
+            "proud": "smirk", "confident": "smirk", "surprised": "surprised", "worried": "worried", "nervous": "sweat",
+            "sad": "sad", "angry": "angry", "funny": "laugh"}
+FACE_HELP = {"neutral": "calm explaining", "happy": "good news, friendly", "think": "wondering, a question",
+             "worried": "a problem, doubt", "surprised": "unexpected fact", "angry": "unfair, frustrating",
+             "smirk": "confident, clever", "laugh": "funny, delighted", "sweat": "risk, awkward, nervous",
+             "sad": "loss, bad news"}
+
+SYSTEM = """You are the storyboard artist of a 2D explainer video: a stick-figure presenter stands on the left or right
+and code-drawn objects appear next to it. For every scene you get the narration with every word numbered
+("0:The 1:engine 2:roars ..."). Plan what the viewer SEES so that it shows exactly what the narrator SAYS.
+
+For EACH scene give:
+1. "emotion": the feeling of the scene, one of: {emotions}
+2. "objects": 1 to {max_n} pictures, each tied to the word at which it appears ({{"key":"book","word":3}}).
+   ORDER OF PREFERENCE: (1) the concrete thing the sentence NAMES, if it is on the MENU; (2) else a NEW object for that
+   concrete thing: {{"new":"woven basket","word":5}} (an English noun of 1-3 words naming ONE drawable thing: an object,
+   tool, plant, building, animal species, or a single hand holding a tool; no people, no faces, no text, no brands);
+   (3) only when nothing concrete is named, a symbolic menu object (magnifier = observing, bulb = idea, heart = feelings,
+   clock = time, trophy = success, shield = safety). Never use a menu object for something it does not show: "animal"
+   is a four-legged beast, never people; "house" is one home; "sound" is a loudspeaker. PEOPLE are acted by the stick
+   figure, never shown as objects. Fewer is better than a weak picture. At most one "wide" object per scene.
+   At most {max_new} different new names in the whole video; reuse a name in other scenes.
+3. "beats": 2 to {max_beats} gestures of the stick figure, in order, the first at word 0, at least 4 words apart:
+   {{"word":0,"action":"talk","face":"think"}}. A gesture that shows an object ("point" or "present") MUST name it:
+   {{"word":5,"action":"present","face":"happy","target":"woven basket"}} - use "present" when the narrator introduces
+   the thing, "point" when he refers back to it. The face must show the feeling of THOSE words.
+   actions: {actions}
+   faces: {faces}
+   Rules: think for a question, idea for an insight, shrug for doubt, surprised for an unexpected fact, sad/nervous/angry
+   only when the words carry that feeling (at most one per scene), never the same action twice in a row, jump and cheer
+   rarely; the first scene starts with wave, the last ends with nod or cheer.
+Do not show the same object in more than 3 scenes, nor in two scenes in a row unless the narration names it again.
+Also for the whole video: "domain" (one of: {domains}), "setting" = one people-free place where this topic happens,
+6 to 20 English words, and its colours "sky" = [top, bottom] and "ground" as #rrggbb (soft, light colours).
+Answer with JSON only:
+{{"domain":"generic","setting":"...","sky":["#a8d0f0","#eef4f8"],"ground":"#9aa3b0","scenes":[{{"scene":0,
+"emotion":"curious","objects":[{{"key":"bulb","word":4}}],"beats":[{{"word":0,"action":"wave","face":"happy"}},
+{{"word":4,"action":"present","face":"think","target":"bulb"}}]}}]}}
+MENU (key, what it shows, how it moves):
+{menu}"""
+
+
+@dataclass
+class StoryboardResult:
+    ok: bool = False                                   # True when at least half of the scenes got a usable plan
+    picks: dict = field(default_factory=dict)          # scene_id -> [(menu key, word)]
+    new: dict = field(default_factory=dict)            # scene_id -> [(new object name, word)]
+    directions: dict = field(default_factory=dict)     # scene_id -> [(action, word, face or None, target or None)]
+    moods: dict = field(default_factory=dict)          # scene_id -> resting face (stickman.EXPRESSIONS)
+    domain: str = ""
+    setting: str = ""
+    palette: Optional[tuple] = None
+    info: dict = field(default_factory=dict)
+
+
+def _items(scenes: Sequence) -> list:
+    n, out = len(scenes), []
+    for i, s in enumerate(scenes):
+        role = "first" if i == 0 else "last" if i == n - 1 else "middle"
+        out.append({"scene": s.scene_id, "role": role,
+                    "words": " ".join(f"{k}:{w}" for k, w in enumerate(s.narration.split()))})
+    return out
+
+
+def _int(v) -> Optional[int]:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _name(v) -> str:
+    from modules.ai.object_designer import clean_name
+    return clean_name(v)
+
+
+def check_beats(raw, n_words: int, shown: list, mood: str, max_beats: int = MAX_BEATS) -> tuple:
+    """([(action, word, face, target)], [why dropped], {object: earliest gesture word}) for one scene.
+    shown: [(object name or key, word or None)] of the scene, in the order the model listed them."""
+    good, why = [], []
+    if not isinstance(raw, list):
+        return [], ["beats is not a list"], {}
+    names = [o for o, _ in shown]
+    for b in raw:
+        if not isinstance(b, dict):
+            why.append("a beat is not an object")
+            continue
+        action, w = str(b.get("action", "")).strip().lower(), _int(b.get("word", b.get("from_word")))
+        face = str(b.get("face", "") or "").strip().lower() or None
+        if action not in ALLOWED:
+            why.append(f"unknown action {action!r}")
+            continue
+        if w is None or not 0 <= w < n_words:
+            why.append(f"{action}: word {b.get('word')!r} is outside the narration ({n_words} words)")
+            continue
+        if face is not None and face not in EXPRESSIONS:
+            why.append(f"{action}: unknown face {face!r}")
+            face = None
+        target = None
+        if action in AIMED:
+            t = b.get("target")
+            t = (str(t).strip().lower() if t is not None else "")
+            t = t if t in names else (_name(t) if _name(t) in names else "")
+            if not t and names:                        # aim at what is on screen at that moment (else the first one)
+                visible = [o for o, ow in shown if ow is None or ow <= w]
+                t = visible[-1] if visible else names[0]
+                why.append(f"{action} at word {w}: target set to {t!r}")
+            target = t or None                         # no planned object: it aims at what the keyword rules show
+        good.append((action, w, face or mood, target))
+    good.sort(key=lambda x: x[1])
+    merged = []
+    for g in good:                                     # a repeat of the previous action adds nothing
+        if not merged or merged[-1][0] != g[0]:
+            merged.append(g)
+    merged = merged[:max_beats]
+    first_show: dict = {}
+    for action, w, _, target in merged:
+        if target and target not in first_show:
+            first_show[target] = w
+    return merged, why, first_show
+
+
+def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MAX_PER_SCENE,
+                    max_beats: int = MAX_BEATS) -> StoryboardResult:
+    """One consistent plan (objects + gestures + faces) per scene. Never raises."""
+    info = {"provider": getattr(llm, "name", "llm"), "scenes": len(scenes), "scenes_planned": 0, "rejected": [],
+            "fixed": [], "notes": []}
+    if not scenes:
+        return StoryboardResult(info=info)
+    menu = "\n".join(f"- {c['key']}: {c['shows']} | {c['motion']}" + (" | wide" if c["wide"] else "") for c in catalog())
+    system = SYSTEM.format(emotions=", ".join(EMOTIONS), max_n=max_n, max_new=MAX_NEW, max_beats=max_beats,
+                           actions=", ".join(f"{a} ({ACTION_HELP[a]})" for a in ALLOWED),
+                           faces=", ".join(f"{f} ({FACE_HELP.get(f, f)})" for f in EXPRESSIONS),
+                           domains=", ".join(DOMAINS), menu=menu)
+    user = f"TOPIC: {topic}\nSCENES:\n" + json.dumps(_items(scenes), ensure_ascii=False)
+    try:
+        data = _extract_json(_complete(llm, system, user))
+        items = data.get("scenes") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("no 'scenes' list in the answer")
+    except (AIError, ValueError, KeyError, TypeError) as exc:
+        info["notes"].append(f"AI storyboard ({info['provider']}) failed: {exc}; the separate director and object "
+                             "picker are used instead.")
+        return StoryboardResult(info=info)
+    info["provider"] = getattr(llm, "name", info["provider"])
+    words = {s.scene_id: len(s.narration.split()) for s in scenes}
+    res = StoryboardResult(info=info)
+    names: list = []                                   # new object names of the whole video (at most MAX_NEW)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        sid = _int(item.get("scene"))
+        if sid not in words or sid in res.directions or sid in res.picks or sid in res.new:
+            continue
+        n = words[sid]
+        emotion = str(item.get("emotion", "") or "").strip().lower()
+        mood = EMOTIONS.get(emotion, emotion if emotion in EXPRESSIONS else "neutral")
+        fresh: list = []
+        objs, why = _check_objects(item.get("objects"), n, max_n, fresh)
+        info["rejected"] += [f"scene {sid}: {w}" for w in why]
+        kept = []
+        for name, w in fresh:
+            if name not in names and len(names) >= MAX_NEW:
+                info["rejected"].append(f"scene {sid}: new object {name!r} over the limit of {MAX_NEW}")
+                continue
+            if name not in names:
+                names.append(name)
+            kept.append((name, w))
+        shown = [(k, w) for k, w in objs] + kept[:max_n]
+        beats, why, first_show = check_beats(item.get("beats"), n, shown, mood, max_beats)
+        info["rejected"] += [f"scene {sid}: {w}" for w in why if "set to" not in w]
+        info["fixed"] += [f"scene {sid}: {w}" for w in why if "set to" in w]
+
+        def sync(o, w):                                # never appear after the gesture that shows it
+            g = first_show.get(o)
+            if g is not None and (w is None or w > g):
+                info["fixed"].append(f"scene {sid}: {o!r} now appears at word {g} (when it is shown)")
+                return g
+            return w
+        objs = [(k, sync(k, w)) for k, w in objs]
+        kept = [(nm, sync(nm, w)) for nm, w in kept[:max_n]]
+        if objs:
+            res.picks[sid] = objs
+        if kept:
+            res.new[sid] = kept
+        if beats:
+            res.directions[sid] = beats
+        res.moods[sid] = mood
+    planned = set(res.directions) | set(res.picks) | set(res.new)
+    info["scenes_planned"] = len(planned)
+    res.ok = len(planned) * 2 >= len(scenes)
+    domain = str(data.get("domain", "")).strip().lower()
+    res.domain = domain if domain in DOMAINS else ""
+    res.setting = clean_setting(data.get("setting"))
+    res.palette = clean_palette(data.get("sky"), data.get("ground"))
+    info.update(domain=res.domain, setting=res.setting, new_objects=names,
+                picks={str(k): [o for o, _ in v] for k, v in res.picks.items()},
+                moods={str(k): v for k, v in res.moods.items()})
+    missing = sorted(set(words) - planned)
+    if missing:
+        info["notes"].append(f"No storyboard for scene(s) {missing}: they use the keyword rules.")
+    return res
+
+
+def resolve_targets(directions: dict, keys: dict) -> dict:
+    """Targets named by NEW object names -> the registered object keys ("stone tool" -> "x_stone_tool").
+    A target whose object could not be designed is dropped (the gesture then aims straight ahead)."""
+    from modules.visual_engine.objects import OBJECTS
+    out = {}
+    for sid, beats in directions.items():
+        row = []
+        for action, w, face, target in beats:
+            if target is not None:
+                target = keys[target] if target in keys else (target if target in OBJECTS else None)
+            row.append((action, w, face, target))
+        out[sid] = row
+    return out

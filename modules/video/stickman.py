@@ -356,13 +356,22 @@ def act_sad(t, dur, e, c):
                 kn_f=4 * up, kn_b=4 * up, dy=-1.5 * sigh)
 
 
+def act_present(t, dur, e, c):
+    """'Look at this': the front arm opens towards the object, palm up, the body turns to it and the eyes follow;
+    then it holds (v4, storyboard: the figure introduces the object the narrator names)."""
+    up = _ease_in(t, 0.32)
+    return Pose(lean=7 * up, head=-6 * up, gaze=1.0 * up, brow=0.6 * up, sh_f=10 + 58 * up, el_f=8 + 34 * up,
+                sh_b=-10 + 8 * up, el_b=-8 - 14 * up, hip_f=11 + 6 * up, hip_b=-11 + 2 * up)
+
+
 ACTIONS: dict[str, Callable[[float, float, float, Ctx], Pose]] = {
     "idle": act_idle, "talk": act_talk, "walk": act_walk, "run": act_run, "wave": act_wave, "point": act_point,
     "think": act_think, "idea": act_idea, "shrug": act_shrug, "cheer": act_cheer, "jump": act_jump,
     "surprised": act_surprised, "nod": act_nod,
     "laugh": act_laugh, "angry": act_angry, "nervous": act_nervous, "smug": act_smug, "sad": act_sad,
+    "present": act_present,
 }
-ANTICIPATE = frozenset({"wave", "point", "idea", "cheer", "angry", "jump"})   # big gestures get a wind-up
+ANTICIPATE = frozenset({"wave", "point", "idea", "cheer", "angry", "jump", "present"})   # big gestures get a wind-up
 
 
 # ------------------------------------------------------------------ secondary motion (added on top of an action)
@@ -421,7 +430,8 @@ def impact_times(beats: Sequence["Beat"], dur: float) -> list[float]:
         elif b.action in IMPACT_AT and b.t0 + IMPACT_AT[b.action] < min(b.t1, dur):
             out.append(b.t0 + IMPACT_AT[b.action])
     return out
-MOVING = frozenset({"walk", "run"})                          # actions that carry the figure along the ground
+MOVING = frozenset({"walk", "run"})
+AIMED = frozenset({"point", "present"})                        # v4: gestures that aim at an object (Beat.aim)                          # actions that carry the figure along the ground
 
 
 # ------------------------------------------------------------------ choreography
@@ -431,10 +441,14 @@ class Beat:
     t0: float
     t1: float
     x_to: Optional[float] = None        # walk / run: where the figure arrives (absolute x); None = stays
+    expr: Optional[str] = None          # v4 storyboard: the face of this beat (overrides the action's neutral face)
+    aim: float = 0.0                    # v4: point / present higher (+) or lower (-), degrees: aims at the object
 
     def __post_init__(self):
         if self.action not in ACTIONS:
             raise ValueError(f"unknown action {self.action!r}; known: {', '.join(ACTIONS)}")
+        if self.expr is not None and self.expr not in EXPRESSIONS:
+            raise ValueError(f"unknown expression {self.expr!r}; known: {', '.join(EXPRESSIONS)}")
         if self.t1 <= self.t0:
             raise ValueError(f"beat {self.action!r} must end after it starts ({self.t0} .. {self.t1})")
 
@@ -494,20 +508,24 @@ def beats_from_directions(directions: Sequence[tuple], narration: str, audio_s: 
     dur = max(float(dur), 0.5)
     walk = min(WALK_IN_PX / WALK_SPEED, 0.4 * dur) if enter == "walk" else 0.0
     times = sync.word_times(narration or "", max(0.0, audio_s))
-    starts: list[tuple[float, str]] = []
-    for action, w in sorted(directions, key=lambda d: d[1]):
+    # v4 (storyboard): a direction may also carry the face and the aim: (action, from_word, expr, aim).
+    starts: list[tuple] = []
+    for d in sorted(directions, key=lambda d: d[1]):
+        action, w = d[0], d[1]
+        expr = d[2] if len(d) > 2 and d[2] in EXPRESSIONS else None
+        aim = float(d[3]) if len(d) > 3 and isinstance(d[3], (int, float)) else 0.0
         if action not in ACTIONS or action in MOVING or not 0 <= w < len(times):
             continue
         t = max(walk, times[w][1] - DIRECT_LEAD_S)
         if t > dur - MIN_BEAT_S or (starts and t - starts[-1][0] < MIN_BEAT_S):
             continue
-        starts.append((t, action))
+        starts.append((t, action, expr, aim))
     if not starts or starts[0][0] > walk + 0.3:
-        starts.insert(0, (walk, "talk"))
-    starts[0] = (walk, starts[0][1])
-    ends = [t for t, _ in starts[1:]] + [dur]
+        starts.insert(0, (walk, "talk", starts[0][2] if starts else None, 0.0))
+    starts[0] = (walk,) + tuple(starts[0][1:])
+    ends = [st[0] for st in starts[1:]] + [dur]
     beats = [Beat("walk", 0.0, walk, x_to=fx)] if enter == "walk" else []
-    beats += [Beat(a, t, e) for (t, a), e in zip(starts, ends)]
+    beats += [Beat(a, t, e, expr=ex, aim=aim) for (t, a, ex, aim), e in zip(starts, ends)]
     return beats
 
 
@@ -677,8 +695,15 @@ class StickmanLayer(Layer):
     def _act(self, b: Beat, t: float, st, ctx: Ctx) -> Pose:
         clip = (self.clips or {}).get(b.action)
         if clip is not None:
-            return clip.pose_at(max(0.0, t))
-        return ACTIONS[b.action](max(0.0, t), b.t1 - b.t0, st.energy, ctx)
+            p = clip.pose_at(max(0.0, t))
+        else:
+            p = ACTIONS[b.action](max(0.0, t), b.t1 - b.t0, st.energy, ctx)
+        if b.aim and b.action in AIMED:                            # v4: the hand goes to the object's height
+            up = _ease_in(max(0.0, t), 0.3)
+            p = replace(p, sh_f=p.sh_f + b.aim * up, look=max(-1.0, min(1.0, p.look + b.aim / 40.0 * up)))
+        if b.expr and (p.expr == "neutral" or b.action in AIMED or b.action == "talk"):
+            p = replace(p, expr=b.expr)                            # v4: the storyboard's face for this beat
+        return p
 
     def pose_at(self, t: float, dur: float) -> tuple[Pose, float]:
         """(pose, x) at time t."""

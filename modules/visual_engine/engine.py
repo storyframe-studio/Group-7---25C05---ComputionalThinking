@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 
 from core.models import Scene
 from modules.video import animation
-from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRenderer, Stage, character_layers)
+from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRenderer, Stage, Track, character_layers)
 from modules.video.stickman import hat_for
 from modules.video.composer import Style
 from modules.video.motion_planner import MotionPlan, plan_motion
@@ -31,6 +31,8 @@ MAX_OBJECTS_WITH_WIDE = 2
 RECENT = 2                                       # a scene may not repeat the object set of the last RECENT scenes
 STAGE_MARGIN = 100
 FILLER_ONLY_WHEN_EMPTY = True                    # v4: no filler object next to an object the narration mentions
+AIM_GROUND, AIM_AIR = -12.0, 20.0               # v4: degrees the figure's hand goes down / up to reach an object
+SHOW_PULSE = 0.14                                # v4: an object grows this much when the figure presents / points at it
 RELAX_REPEAT = True                             # v3: when no fresh object exists, differing from the LAST scene is enough
 
 
@@ -64,9 +66,13 @@ def _normalise(found: list[tuple[str, int]]) -> list[tuple[str, int]]:
 
 
 def select_objects(narration: str, claim_text: str, profile: TopicProfile, index: int, explain_pattern: str,
-                   recent: Sequence[tuple], hints: Sequence[tuple] = ()) -> list[Choice]:
+                   recent: Sequence[tuple], hints: Sequence[tuple] = (), plan_first: bool = False) -> list[Choice]:
     """hints: [(object key, word index or None)] read into this scene by the AI picker. The keyword matches come
-    first (deterministic); the hints add what the keyword lists do not know (unusual topics, paraphrases)."""
+    first (deterministic); the hints add what the keyword lists do not know (unusual topics, paraphrases).
+    plan_first (v4 storyboard): the hints are a PLAN the figure's gestures refer to, so they come first and are never
+    dropped for a keyword match; keyword objects only fill the free places."""
+    if plan_first and any(k in OBJECTS for k, _ in hints):
+        return _plan_objects(narration or claim_text, profile, hints)
     found = _normalise(find_concepts(narration or claim_text, profile.vietnamese))
     if not found and claim_text and claim_text != narration:
         found = [(k, None) for k, _ in _normalise(find_concepts(claim_text, profile.vietnamese))]
@@ -130,6 +136,36 @@ def select_objects(narration: str, claim_text: str, profile: TopicProfile, index
     return chosen
 
 
+def _plan_objects(text: str, profile: TopicProfile, hints: Sequence[tuple]) -> list[Choice]:
+    """The storyboard's objects first (in its order), then keyword objects while there is room; at most one wide."""
+    chosen: list[Choice] = []
+    for k, i in list(hints) + [(k, i) for k, i in _normalise(find_concepts(text, profile.vietnamese))]:
+        if k not in OBJECTS or any(c.key == k for c in chosen):
+            continue
+        if OBJECTS[k].wide and _wide([c.key for c in chosen]):
+            continue
+        chosen.append(Choice(k, i))
+    cap = MAX_OBJECTS_WITH_WIDE if _wide([c.key for c in chosen]) else MAX_OBJECTS
+    chosen = chosen[:cap]                                       # the plan's objects are first, so they stay
+    return sorted(chosen, key=lambda c: 9999 if c.word_index is None else c.word_index)
+
+
+def _pulse_layers(layers: Sequence[Layer], u: float, amp: float = SHOW_PULSE, span: float = 0.07) -> list[Layer]:
+    """The same layers, briefly bigger around u (the figure presents / points at this object)."""
+    from dataclasses import replace as _replace
+    out = []
+    for l in layers:
+        tr = l.scale
+        us = sorted({k[0] for k in tr.keys} | {min(1.0, max(0.0, u + span * f)) for f in (-1, -0.5, 0, 0.5, 1, 1.6)})
+        keys = []
+        for x in us:
+            d = abs(x - u) / span
+            bump = max(0.0, 1.0 - d) ** 2 if x >= u - span else 0.0
+            keys.append((x, tr(x) * (1.0 + amp * bump)))
+        out.append(_replace(l, scale=Track(tuple(keys), ease=False)))
+    return out
+
+
 def _variant(key: str, narration: str, tags: Sequence[str] = ()) -> str:
     low = narration.lower()
     if key == "animal" and ("elephant" in low or " voi " in f" {low} "):
@@ -167,6 +203,7 @@ class TopicScene:
     directions: Optional[list] = None                          # AI director: [(action, from_word)] for the figure
     clips: Optional[dict] = None                               # mocap clips by action (modules/video/mocap.py)
     tags: tuple = ()                                           # drawing variants of the video (TopicProfile.tags)
+    mood: Optional[str] = None                                 # v4 storyboard: the figure's resting face in this scene
     _built: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -195,6 +232,7 @@ class TopicScene:
         xs = [x0 + slot_w * (i + 0.5) for i in range(n)]
         layers: list[Layer] = []
         self.sync_log = []
+        shows = self._shows(times, D)                          # v4: {object key: [u]} when the figure shows it
         for i, ch in enumerate(self.choices):
             tm = sync.mention_time(times, ch.word_index)
             ta = sync.appear_time(tm, D, i)
@@ -202,7 +240,11 @@ class TopicScene:
                       energy=self.plan.energy, slot_w=slot_w, x0=x0, x1=x1, variant=_variant(ch.key, self.narration, self.tags),
                       trend=self.trend, partners=tuple(x for j, x in enumerate(xs) if j != i),
                       rain=ch.key == "cloud" and self.domain == "weather")
-            layers += OBJECTS[ch.key].build(ctx)
+            built = OBJECTS[ch.key].build(ctx)
+            for u_show in shows.get(ch.key, ()):
+                if u_show >= ctx.u0 + 0.02:                    # only once it is on screen
+                    built = _pulse_layers(built, u_show)
+            layers += built
             self.sync_log.append({"object": ch.key, "mention_s": None if tm is None else round(tm, 3),
                                   "appear_s": round(ctx.u0 * D, 3), "word": None if ch.word_index is None else times[ch.word_index][0]})
         if self.actor:
@@ -210,11 +252,38 @@ class TopicScene:
             stage = Stage(fx=st.size[0] - 300 if self.mirror else 300, cx=(x0 + x1) / 2, s=s, gy=GROUND_Y,
                           accent=self.accent, accent2=self.accent2, energy=self.plan.energy)
             layers += character_layers(stage, self.plan.pose, role=self.plan.role, narration=self.narration,
-                                       audio_s=min(audio_s, duration_s), directions=self.directions, clips=self.clips,
-                                       hat=hat_for(self.domain), shadow=FIGURE_SHADOW, enter=self.plan.enter)
+                                       audio_s=min(audio_s, duration_s), directions=self._figure_directions(), clips=self.clips,
+                                       hat=hat_for(self.domain), shadow=FIGURE_SHADOW, enter=self.plan.enter,
+                                       mood=self.mood)
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
         return layers
+
+    # ---- v4 storyboard: gestures that show an object
+    def _figure_directions(self) -> Optional[list]:
+        """Directions for the figure: (action, word) or, from the storyboard, (action, word, face, aim) with the aim
+        computed from WHERE the target object is (on the ground: hand lower; in the air: hand higher)."""
+        if not self.directions:
+            return self.directions
+        keys = set(self.objects)
+        out = []
+        for d in self.directions:
+            if len(d) < 4:
+                out.append(tuple(d))
+                continue
+            action, w, face, target = d[0], d[1], d[2], d[3]
+            aim = 0.0
+            if target in keys:
+                aim = AIM_GROUND if OBJECTS[target].ground else AIM_AIR
+            out.append((action, w, face, aim))
+        return out
+
+    def _shows(self, times, D: float) -> dict:
+        out: dict = {}
+        for d in self.directions or ():
+            if len(d) >= 4 and d[3] in self.objects and d[0] in ("point", "present") and 0 <= d[1] < len(times):
+                out.setdefault(d[3], []).append(min(0.97, max(0.0, (times[d[1]][1] + 0.25) / D)))
+        return out
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> LayerRenderer:
         layers = self.build_layers(duration_s, audio_s, st)
@@ -234,9 +303,10 @@ class TopicScene:
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
                         backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
-                        palette: Optional[tuple] = None) -> TopicScene:
+                        palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
-    choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints)
+    choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints,
+                             plan_first=plan_first)
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
@@ -251,13 +321,15 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
     return TopicScene(scene_id=scene.scene_id, plan=plan, base=base, claim_text=claim_text, narration=scene.narration,
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,
                       accent2=accent2, trend=trend, vietnamese=profile.vietnamese, layout=f"cutout:{plan.prop}",
-                      requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags))
+                      requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags),
+                      mood=mood)
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
                          directions: Optional[dict] = None, clips: Optional[dict] = None,
                          backdrop: Optional[Image.Image] = None, variant: int = 0,
-                         picks: Optional[dict] = None, palette: Optional[tuple] = None) -> dict[int, TopicScene]:
+                         picks: Optional[dict] = None, palette: Optional[tuple] = None,
+                         moods: Optional[dict] = None, plan_first: bool = False) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
     picks: scene_id -> [(object key, word index)] from the AI object picker (optional); the keys may be AI-designed
     objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional)."""
@@ -267,7 +339,7 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
     for i, sc in enumerate(scenes):
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
                                  backdrop=backdrop, variant=variant, hints=(picks or {}).get(sc.scene_id, ()),
-                                 palette=palette)
+                                 palette=palette, mood=(moods or {}).get(sc.scene_id), plan_first=plan_first)
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out
