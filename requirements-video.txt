@@ -6,3 +6,4 @@ imageio-ffmpeg  # bundled FFmpeg binary; not needed if `ffmpeg` is already on PA
 # Optional voice engines (install only what you use)
 # pyttsx3       # offline system voice (SAPI5 on Windows). Text never leaves the PC.
 # edge-tts      # Microsoft Edge neural voices, ONLINE: sends the narration text to a Microsoft service
+# gTTS          # Google voice, ONLINE: only used when the Edge service sends no audio (voice.FallbackEngine)

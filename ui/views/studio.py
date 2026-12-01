@@ -87,6 +87,13 @@ def render() -> None:
                                       "deleted). The timeline below comes from the saved report."))
         if silent:
             html(C.alert("warn", "This video has no sound", "It was made with the silent engine. Create it again with a system or Edge voice to hear the narration."))
+        vf = rep.get("voice_fallback")
+        if vf and vf.get("used"):                                 # Edge sent no audio: the Google voice read it
+            part = ("the whole narration" if not vf.get("after_edge_parts") else
+                    f"the narration after part {vf['after_edge_parts']} (the first parts kept the Edge voice)")
+            html(C.alert("warn", "Google voice used instead of the Edge voice",
+                         f"Microsoft's Edge service sent no audio, so {part} is read by the Google voice (gTTS). "
+                         "Try again later to get the Edge voice. Reason: " + _html.escape(str(vf.get("reason", ""))[:220])))
         ai_img, ai_notes = rep.get("ai_images"), rep.get("ai_notes") or []
         if ai_img and ai_img.get("scenes_with_image", 0) < ai_img.get("scenes_total", 0):
             errs = "; ".join(e[:160] for e in ai_img.get("errors", [])[:3]) or "no picture was returned"

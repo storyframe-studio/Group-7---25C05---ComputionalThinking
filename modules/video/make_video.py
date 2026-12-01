@@ -303,6 +303,9 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                           out_path if render else None)
     if ai_notes:
         report["ai_notes"] = list(ai_notes)
+    if getattr(engine, "note", ""):                 # Edge gave no audio: the Google voice was used (voice.FallbackEngine)
+        report["voice_fallback"] = {"used": True, "after_edge_parts": engine.primary_ok, "reason": engine.reason[:300]}
+        report["notes"] = report.get("notes", []) + [engine.note]
     if director_info:
         report["director"] = director_info
     if picker_info:

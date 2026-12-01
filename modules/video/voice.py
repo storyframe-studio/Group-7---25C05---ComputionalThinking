@@ -12,6 +12,8 @@ Engines (all write or produce a speech file for a text):
   EdgeEngine     Microsoft Edge neural voices via the `edge-tts` package (the voice library's voices).
                  ONLINE: the narration text is sent to a Microsoft service, so it must be switched on
                  explicitly (see make_video `allow_online`).
+  GTTSEngine     Google Translate voice via `gTTS` (ONLINE). Only the fallback of an Edge voice
+                 (FallbackEngine): when Microsoft sends no audio, the video is still made, with a note.
 
 NOT verified against the live services while this was written (no network in the build environment).
 Unit tests cover the recorder with SilentEngine and a fake engine.
@@ -34,6 +36,7 @@ from modules.providers import edge_tts_provider as edge
 from modules.voice_library.library import VoiceProfile
 
 SAMPLE_RATE = 44100
+EDGE_FALLBACK = True                     # an Edge voice falls back to the Google voice (gTTS) when Edge gives no audio
 
 
 class FFmpegMissing(RuntimeError):
@@ -199,6 +202,95 @@ class EdgeEngine:
                                       f"Text sent ({len(text)} characters): {text[:90]!r}") from exc
 
 
+class GTTSEngine:
+    """Google Translate voice through the `gTTS` package (Vietnamese and English). ONLINE: sends the narration text
+    to Google. Used only as the FALLBACK of an Edge voice (FallbackEngine): Microsoft's service sometimes answers
+    with no audio at all ("NoAudioReceived"), most often from cloud servers such as Streamlit Community Cloud.
+    The mp3 is converted to the normalised wav here; `speed` and GTTS_TEMPO are applied with FFmpeg (atempo),
+    because gTTS itself only has "normal" and "slow"."""
+    normalised = True
+    ATTEMPTS = 3
+    GTTS_TEMPO = 1.12                  # gTTS reads slower than the Edge voices (assumption, not measured)
+
+    def __init__(self, language: str, speed: float = 1.0, ffmpeg: Optional[str] = None):
+        import importlib.util
+        if importlib.util.find_spec("gtts") is None:
+            raise VoiceError("the 'gTTS' package is not installed: pip install gTTS")
+        self.language, self.speed, self._ffmpeg = language, speed, ffmpeg
+        self.name = f"gtts-{language}-{speed:g}"
+
+    def synthesize(self, text: str, dest_stem: Path) -> Path:
+        import time
+        from gtts import gTTS
+        text = edge.clean_text(text)
+        if not text:
+            raise VoiceError("there is no text to read aloud")
+        mp3, wav = dest_stem.with_suffix(".gtts.mp3"), dest_stem.with_suffix(".gtts.wav")
+        last = None
+        for i in range(self.ATTEMPTS):
+            try:
+                gTTS(text, lang=self.language).save(str(mp3))
+                if mp3.exists() and mp3.stat().st_size > 0:
+                    break
+                last = "empty file"
+            except Exception as exc:                 # gTTSError, network errors
+                last = f"{type(exc).__name__}: {exc}"
+            time.sleep(1.5 * (i + 1))
+        else:
+            raise VoiceError(f"Google voice (gTTS) failed: {last}")
+        tempo = max(0.5, min(2.0, self.speed * self.GTTS_TEMPO))
+        run_ffmpeg(["-i", str(mp3), *(["-filter:a", f"atempo={tempo:.4f}"] if abs(tempo - 1) > 1e-3 else []),
+                    "-ar", str(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(wav)], self._ffmpeg)
+        mp3.unlink(missing_ok=True)
+        return wav
+
+
+class FallbackEngine:
+    """An Edge voice that switches to a fallback voice (GTTSEngine) when the Edge service gives no audio, instead of
+    stopping the whole video. The switch is STICKY: after the first failure every later text goes straight to the
+    fallback (no more waiting for retries). `name` stays the Edge voice's name, so the audio already made with
+    Edge keeps matching its measured length (the recorder caches by engine name).
+    `note` explains the switch for the report ('' while Edge works)."""
+
+    def __init__(self, primary, fallback):
+        self.primary, self.fallback = primary, fallback
+        self.name = primary.name
+        self.switched = False
+        self.primary_ok = 0                      # texts read by the Edge voice before the switch
+        self.reason = ""
+        self._last = primary
+
+    @property
+    def normalised(self) -> bool:
+        return self._last.normalised
+
+    @property
+    def note(self) -> str:
+        if not self.switched:
+            return ""
+        where = ("for the whole narration" if self.primary_ok == 0 else
+                 f"from narration part {self.primary_ok + 1} on (the first {self.primary_ok} kept the Edge voice)")
+        return (f"Voice: the Edge voice gave no audio ({self.reason[:160]}), so the Google voice (gTTS, online) "
+                f"was used {where}.")
+
+    def synthesize(self, text: str, dest_stem: Path) -> Path:
+        if not self.switched:
+            try:
+                out = self.primary.synthesize(text, dest_stem)
+                self._last = self.primary
+                self.primary_ok += 1
+                return out
+            except edge.TTSUnavailable as exc:
+                self.switched, self.reason = True, str(exc).split(" If other voices work")[0]
+        try:
+            out = self.fallback.synthesize(text, dest_stem)
+        except VoiceError as exc:
+            raise edge.TTSUnavailable(f"{self.reason} The fallback Google voice failed too ({exc}). "
+                                      "Check the internet connection of the server, or choose 'Silent'.") from exc
+        self._last = self.fallback
+        return out
+
+
 # ------------------------------------------------------------------ recorder
 class VoiceRecorder:
     """Callable `tts(sentences) -> seconds` for `run_pipeline`, plus the audio files behind it.
@@ -288,7 +380,13 @@ def make_engine(kind: str, voice: Optional[VoiceProfile] = None, speed: float = 
             raise VoiceError("the 'edge' engine needs a voice from the voice library")
         if not edge.is_available():
             raise edge.TTSUnavailable("the 'edge-tts' package is not installed: pip install edge-tts")
-        return EdgeEngine(voice, speed, pitch_hz)
+        primary = EdgeEngine(voice, speed, pitch_hz)
+        if not EDGE_FALLBACK:
+            return primary
+        try:                                         # Microsoft may send no audio (cloud servers): Google voice instead
+            return FallbackEngine(primary, GTTSEngine(voice.language, speed))
+        except VoiceError:                           # gTTS not installed: Edge only, as before
+            return primary
     if kind == "auto":
         try:
             return make_engine("system", voice, speed)
