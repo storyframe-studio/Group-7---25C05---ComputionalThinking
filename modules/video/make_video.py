@@ -212,6 +212,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
     director_info: dict = {}                         # AI director (modules/ai/director.py), ANIMATION only
     picker_info: dict = {}                           # AI object picker (modules/ai/object_picker.py), ANIMATION only
     storyboard_info: dict = {}                       # v4: AI storyboard (modules/ai/storyboard.py), ANIMATION only
+    critic_info: dict = {}                           # v4 phase 3: AI critic (modules/ai/critic.py), ANIMATION only
     ai_mode, ai_fallback = False, ""                 # ANIMATION drawn from AI pictures (modules/video/ai_animation.py)
     if fmt == OutputFormat.INFOGRAPHIC:
         pictures: dict = {}                         # AI pictures (modules/ai): one per scene, made from the claim itself
@@ -319,11 +320,37 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
             if board is not None and not pres.new:    # no new objects: targets are menu keys (or dropped)
                 from modules.ai.storyboard import resolve_targets
                 directions = resolve_targets(directions, {})
-            composed = compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img, variant=variant,
-                                            picks=picks, palette=palette,
-                                            moods=board.moods if board is not None else None, plan_first=board is not None,
-                                            scene_backdrops=scene_backdrops, scene_palettes=scene_palettes,
-                                            locations=scene_locs)
+            moods = dict(board.moods) if board is not None else None
+
+            def _compose(exclude=None):
+                return compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img,
+                                            variant=variant, picks=picks, palette=palette, moods=moods,
+                                            plan_first=board is not None, scene_backdrops=scene_backdrops,
+                                            scene_palettes=scene_palettes, locations=scene_locs, exclude=exclude)
+            composed = _compose()
+            if director is not None and board is not None and res.timeline is not None:
+                from modules.ai.llm import supports_vision
+                if supports_vision(director):         # v4 phase 3: a vision model checks one frame per scene, ONE fix pass
+                    from modules.ai.critic import render_frames, review_scenes
+                    if progress:
+                        progress(0.0, "AI checking the pictures")
+                    shown = {sid: list(cs.objects) for sid, cs in composed.items()}
+                    crit = review_scenes(director, res.scenes, render_frames(composed, res.timeline.entries, style), shown)
+                    critic_info = crit.info
+                    if crit.ok and crit.changes:
+                        if crit.add_new:
+                            from modules.ai.object_designer import design_objects
+                            names = [n for v in crit.add_new.values() for n in v]
+                            cres = design_objects(director, names, request_text,
+                                                  cache_dir=glyph_cache or OUTPUT_DIR / "ai_cache" / "glyphs")
+                            critic_info["designer"] = cres.info
+                            for sid, ns in crit.add_new.items():
+                                extra = [(cres.keys[n], None) for n in ns if n in cres.keys]
+                                if extra:
+                                    picks[sid] = extra + [(k, w) for k, w in picks.get(sid, []) if k not in {e[0] for e in extra}]
+                        moods = {**(moods or {}), **crit.face}
+                        composed = _compose(exclude=crit.remove)
+                        critic_info["applied"] = True
         else:                                       # generic stick figure + six props
             composed = {s.scene_id: compose_animation_scene(s, s.narration, style, i, total_scenes,
                                                           directions=directions.get(s.scene_id), clips=clips)
@@ -358,6 +385,8 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         report["object_picker"] = picker_info
     if storyboard_info:
         report["storyboard"] = storyboard_info
+    if critic_info:
+        report["critic"] = critic_info
     if mocap is not None and director_info:
         report["mocap"] = mocap.summary()
     if art is not None and fmt == OutputFormat.INFOGRAPHIC:

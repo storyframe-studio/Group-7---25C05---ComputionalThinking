@@ -305,10 +305,13 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
                         backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
                         palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False,
-                        location: Optional[str] = None) -> TopicScene:
+                        location: Optional[str] = None, exclude: Sequence[str] = ()) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints,
                              plan_first=plan_first)
+    if exclude:                                                # v4 phase 3: the critic found these wrong for this scene
+        kept = [c for c in choices if c.key not in exclude]
+        choices = kept or choices                              # never leave the scene without a picture
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
@@ -333,7 +336,7 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
                          picks: Optional[dict] = None, palette: Optional[tuple] = None,
                          moods: Optional[dict] = None, plan_first: bool = False,
                          scene_backdrops: Optional[dict] = None, scene_palettes: Optional[dict] = None,
-                         locations: Optional[dict] = None) -> dict[int, TopicScene]:
+                         locations: Optional[dict] = None, exclude: Optional[dict] = None) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
     picks: scene_id -> [(object key, word index)] from the AI object picker (optional); the keys may be AI-designed
     objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional).
@@ -347,7 +350,8 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
                                  backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop), variant=variant,
                                  hints=(picks or {}).get(sc.scene_id, ()),
                                  palette=(scene_palettes or {}).get(sc.scene_id, palette), mood=(moods or {}).get(sc.scene_id),
-                                 plan_first=plan_first, location=(locations or {}).get(sc.scene_id))
+                                 plan_first=plan_first, location=(locations or {}).get(sc.scene_id),
+                                 exclude=tuple((exclude or {}).get(sc.scene_id, ())))
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out
