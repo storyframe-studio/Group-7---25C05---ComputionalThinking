@@ -359,7 +359,7 @@ def _step_content(ctx: dict) -> None:
         else:
             with _popover("✦ Research", disabled=why is not None, help=why):
                 st.markdown("**Send my text to an online AI service?**")
-                st.caption("Your question goes to the AI provider (Gemini, then Pollinations) and, if you pick the Edge voice, "
+                st.caption("Your question goes to the AI provider (Gemini, then Groq, then Pollinations) and, if you pick the Edge voice, "
                            "the narration goes to Microsoft. Do not send private text. AI-written material is not fact-checked.")
                 btn("Agree and research", key="research_agree", type="primary", on_click=_agree_and_research)
     with c_send:
@@ -512,7 +512,7 @@ def _advanced(ctx: dict) -> None:
     if _ai_active(ss):                                       # AI details only matter once the AI switch is on
         st.markdown("**AI details**")
         st.radio("AI reads my input", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_read"), on_change=S.sync, args=("ai_read",), horizontal=True,
-                 format_func={"off": "Off", "auto": "Auto (Gemini, then Pollinations)", "pollinations": "Pollinations (no key)", "gemini": "Gemini (free key)"}.get,
+                 format_func={"off": "Off", "auto": "Auto (Gemini, Groq, Pollinations)", "pollinations": "Pollinations (no key)", "gemini": "Gemini (free key)"}.get,
                  help="An AI reads your topic and material, picks the claims and describes one picture per scene. With reference text, "
                       "every claim must come from your text (the app checks this). Gemini needs the GEMINI_API_KEY environment variable.")
         st.radio("AI picture of each claim", ["off", "pollinations", "cloudflare", "folder"], key=S.seed("ai_image"), on_change=S.sync, args=("ai_image",),
@@ -524,7 +524,7 @@ def _advanced(ctx: dict) -> None:
         if ss["fmt"] == "ANIMATION":
             st.radio("AI director (stick figure gestures + objects)", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_director"),
                      on_change=S.sync, args=("ai_director",), horizontal=True,
-                     format_func={"off": "Off", "auto": "Auto (Gemini, then Pollinations)", "pollinations": "Pollinations (no key)",
+                     format_func={"off": "Off", "auto": "Auto (Gemini, Groq, Pollinations)", "pollinations": "Pollinations (no key)",
                                   "gemini": "Gemini (free key)"}.get,
                      help="An AI reads the narration of every scene and chooses which gesture the figure makes at which word "
                           "(point, think, idea, shrug...) and, with the topic-aware engine, which code-drawn objects fit the "

@@ -1,6 +1,7 @@
 """Free text-model providers. Both return the model's raw text; `reader.py` parses and validates it.
 
 PollinationsLLM  no key (anonymous tier, rate limited). The prompt is sent to Pollinations.
+GroqLLM          free key (GROQ_API_KEY), backup after Gemini in "auto"; text only.
 GeminiLLM        free key from Google AI Studio (GEMINI_API_KEY). Free tier text models only; the free tier
                  may use your prompts to improve Google products (see Google's pricing page).
 Both send the user's text to an online service: the caller must have the user's consent (`allow_online`).
@@ -146,6 +147,42 @@ class GeminiLLM:
             raise AIError(f"unexpected answer from Gemini (vision): {raw[:120]!r}") from exc
 
 
+class GroqLLM:
+    """Groq's OpenAI-compatible API with a free key (GROQ_API_KEY). Text only here (no complete_vision).
+    The free plan limits tokens per minute, so one short "try again in N s" is waited out."""
+    name = "groq-text"
+    URL = "https://api.groq.com/openai/v1/chat/completions"
+    MAX_WAIT_S = 30.0
+
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None, timeout: float = 120.0,
+                 sleep=time.sleep):
+        self.api_key = (api_key or os.environ.get("GROQ_API_KEY", "")).strip()
+        self.model = model or os.environ.get("GROQ_TEXT_MODEL", "openai/gpt-oss-120b")
+        self.timeout, self._sleep = timeout, sleep
+        if not self.api_key:
+            raise AIError("GROQ_API_KEY is not set (create a free key at https://console.groq.com/keys)")
+
+    def complete(self, system: str, user: str) -> str:
+        body = {"model": self.model, "temperature": 0.2, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if "gpt-oss" in self.model:
+            body["reasoning_effort"] = "low"                 # reasoning tokens count against the free limits
+        data = json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}",
+                   "User-Agent": "StoryFrameStudio/1.0"}     # not urllib's default, which web firewalls often refuse
+        try:
+            raw = http_request(self.URL, data=data, headers=headers, timeout=self.timeout)
+        except AIError as exc:
+            if not (exc.retryable and 0 < exc.retry_after <= self.MAX_WAIT_S):
+                raise
+            self._sleep(exc.retry_after + 0.5)
+            raw = http_request(self.URL, data=data, headers=headers, timeout=self.timeout)
+        try:
+            return json.loads(raw)["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise AIError(f"unexpected answer from Groq: {raw[:120]!r}") from exc
+
+
 class FallbackLLM:
     """Try the providers in order; the first one that answers wins (Gemini busy -> Pollinations)."""
     name = "auto"
@@ -189,7 +226,7 @@ def quota_notice(llm) -> str:
     for p in getattr(llm, "providers", [llm]):
         left = p.blocked_for() if isinstance(p, GeminiLLM) else 0.0
         if left:
-            other = ("the backup AI (Pollinations) was tried instead, and built-in rules cover what it could not do"
+            other = ("a backup AI was tried instead, and built-in rules cover what it could not do"
                      if len(getattr(llm, "providers", [])) > 1 else "the AI steps use built-in rules instead")
             return (f"Gemini has used up its quota (expected back in about {_span(left)}): {other}. "
                     "The video may match the narration less closely.")
@@ -202,10 +239,12 @@ LLM_CHOICES = ("off", "auto", "pollinations", "gemini")
 def make_llm(kind: str) -> Optional[LLM]:
     if kind == "off":
         return None
-    if kind == "auto":                                   # Gemini when a key is set, then Pollinations
+    if kind == "auto":                                   # Gemini, then Groq (each when its key is set), then Pollinations
         chain: list = []
         if os.environ.get("GEMINI_API_KEY", "").strip():
             chain.append(GeminiLLM())
+        if os.environ.get("GROQ_API_KEY", "").strip():
+            chain.append(GroqLLM())
         return FallbackLLM(chain + [PollinationsLLM()])
     if kind == "pollinations":
         return PollinationsLLM()

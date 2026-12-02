@@ -29,7 +29,7 @@ def _asked_wait(body: str, header: Optional[str]) -> float:
     """Seconds the server asked us to wait (0 = unknown). Reads "retry after 45 s", Gemini's
     "Please retry in 23h43m26.5s" / "retryDelay": "84206s", and the Retry-After header; the longest one wins."""
     waits = [0.0]
-    for text in re.findall(r"(?:retry (?:after|in)\s+|\"retryDelay\"\s*:\s*\")" + _DURATION, body, re.I):
+    for text in re.findall(r"(?:(?:retry (?:after|in)|try again in)\s+|\"retryDelay\"\s*:\s*\")" + _DURATION, body, re.I):
         waits.append(sum(float(n) * _UNIT_S[u.lower()] for n, u in re.findall(r"(\d+(?:\.\d+)?)\s*(ms|h|m|s)", text, re.I)))
     if header and header.strip().isdigit():
         waits.append(float(header))

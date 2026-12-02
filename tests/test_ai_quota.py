@@ -49,7 +49,8 @@ def test_a_long_quota_is_not_retryable(monkeypatch, body, headers, wait):
 
 
 @pytest.mark.parametrize("body,wait", [("Please retry in 37.5s.", 37.5), ("retry in 600ms", 0.6),
-                                       ("retry after 45 s", 45), ("GenerateRequestsPerMinute FreeTier", 0)])
+                                       ("retry after 45 s", 45), ("Please try again in 7.66s.", 7.66),
+                                       ("GenerateRequestsPerMinute FreeTier", 0)])
 def test_a_short_rate_limit_is_still_retried(monkeypatch, body, wait):
     e = _error(monkeypatch, 429, body)
     assert e.retryable and not e.quota_exhausted and e.retry_after == pytest.approx(wait)
