@@ -43,7 +43,8 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
     "sprout": (("nature",), ["plant", "seed", "sprout", "germinat", "photosynthesis", "crop", "harvest", "hạt",
                              "mầm", "nảy mầm", "quang hợp", "trồng trọt", "nông nghiệp"]),
     "sun": (("nature", "space"), ["sun", "sunlight", "solar", "daylight", "mặt trời", "ánh nắng"]),
-    "drop": (("nature", "weather"), ["water", "rain", "rainfall", "droplet", "nước", "mưa", "giọt"]),
+    "drop": (("nature", "weather"), ["water", "rain", "rainfall", "droplet", "nước uống", "nước biển", "nước mưa", "nước sôi", "nước ngọt", "nước lạnh",
+                                                          "nước nóng", "nước sạch", "dòng nước", "mặt nước", "giọt nước", "nước chảy", "nước máy", "mưa", "giọt"]),
     "cloud": (("weather",), ["cloud", "storm", "weather", "monsoon", "mây", "bão", "thời tiết", "gió mùa"]),
     "planet": (("space",), ["planet", "orbit", "solar system", "mars", "jupiter", "venus", "saturn", "hành tinh",
                             "quỹ đạo", "hệ mặt trời", "sao hỏa", "sao mộc"]),
@@ -58,8 +59,8 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
     "chip": (("tech",), ["computer", "chip", "processor", "cpu", "software", "code", "algorithm",
                          "artificial intelligence", "máy tính", "vi xử lý", "phần mềm", "thuật toán", "lập trình",
                          "trí tuệ nhân tạo"]),
-    "signal": (("tech",), ["internet", "network", "wifi", "online", "signal", "data", "packet", "router", "server", "website", "mạng",
-                           "dữ liệu", "kết nối", "gói tin", "máy chủ", "trang web"]),
+    "signal": (("tech",), ["internet", "network", "wifi", "online", "signal", "data", "packet", "router", "server", "website", "mạng internet", "mạng xã hội",
+                           "mạng lưới", "mạng máy tính", "mạng không dây", "mạng wifi", "dữ liệu", "kết nối", "gói tin", "máy chủ", "trang web"]),
     "book": (("generic",), ["book", "read", "study", "learn", "school", "student", "history", "sách", "đọc",
                             "học sinh", "học tập", "trường học", "kiến thức", "luyện tập", "kỹ năng", "nghiên cứu", "bài học",
                             "practice", "skill", "research"]),
@@ -124,7 +125,7 @@ _RELATIONS = {                      # relation -> cue words
 }
 _AUDIENCE = {"kids": ["kid", "child", "children", "trẻ em", "bé"],
              "students": ["student", "school", "class", "học sinh", "sinh viên", "lớp"]}
-ACTOR_DOMAINS = frozenset({"sleep", "economy", "weather", "transport", "generic"})      # a stick figure explains these
+ACTOR_DOMAINS = frozenset(DOMAINS)      # v4: a stick figure presents EVERY topic (a biography read as "nature" or "tech" had none)
 
 
 @dataclass(frozen=True)

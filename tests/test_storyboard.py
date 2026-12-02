@@ -289,3 +289,41 @@ def test_a_child_is_smaller_and_keeps_its_feet_on_the_ground():
     top2, bot2 = feet(0.72)
     assert abs(bot1 - bot2) <= 3                                                # same ground line
     assert (bot2 - top2) < 0.85 * (bot1 - top1)
+
+
+# --- v4: broken JSON from free models, people-less domains, Vietnamese keyword look-alikes -----------------------------
+
+def test_extract_json_repairs_the_usual_model_mistakes():
+    from modules.ai.reader import _extract_json
+    assert _extract_json('{"a":[{"x":1}{"x":2}],"b":"hi"}') == {"a": [{"x": 1}, {"x": 2}], "b": "hi"}   # missing comma
+    assert _extract_json('{"a":[1,2,],"b":{"c":3,}}') == {"a": [1, 2], "b": {"c": 3}}                    # trailing commas
+    assert _extract_json('{"a":"he said "hi" ok","b":2}')["b"] == 2                                      # stray quotes
+    cut = _extract_json('{"scenes":[{"scene":0,"beats":[{"action":"point","word":3},{"action":"smi')
+    assert cut["scenes"][0]["beats"][0]["action"] == "point"                                            # cut off answer
+    assert _extract_json('```json\n{"a":1,\n"b":"x"\n"c":2}\n```') == {"a": 1, "b": "x", "c": 2}
+
+
+def test_storyboard_asks_again_when_the_first_answer_is_unusable():
+    class Flaky:
+        name = "flaky"
+        calls = 0
+
+        def complete(self, system, user):
+            Flaky.calls += 1
+            return "no json at all" if Flaky.calls == 1 else '{"scenes": []}'
+    from modules.ai.storyboard import plan_storyboard
+    plan_storyboard(Flaky(), [Scene(scene_id=0, narration="Xin chào các bạn.")], "chủ đề")
+    assert Flaky.calls == 2
+
+
+def test_every_domain_gets_a_stick_figure():
+    from modules.visual_engine.topic import ACTOR_DOMAINS, DOMAINS
+    assert set(DOMAINS) <= set(ACTOR_DOMAINS)
+
+
+def test_country_and_revolution_are_not_water_and_internet():
+    from modules.visual_engine.topic import find_concepts
+    text = "Sau Cách mạng tháng Tám, ông trở về nước và giành độc lập cho đất nước."
+    assert not [k for k, _ in find_concepts(text) if k in ("drop", "signal")]
+    assert ("drop", 0) in find_concepts("nước sôi làm nắp nồi rung")
+    assert ("signal", 0) in find_concepts("mạng internet rất nhanh")

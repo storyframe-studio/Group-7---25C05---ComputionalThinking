@@ -193,12 +193,17 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
                            faces=", ".join(f"{f} ({FACE_HELP.get(f, f)})" for f in EXPRESSIONS),
                            domains=", ".join(DOMAINS), menu=menu)
     user = f"TOPIC: {topic}\nSCENES:\n" + json.dumps(_items(scenes), ensure_ascii=False)
-    try:
-        data = _extract_json(_complete(llm, system, user))
-        items = data.get("scenes") if isinstance(data, dict) else None
-        if not isinstance(items, list):
-            raise ValueError("no 'scenes' list in the answer")
-    except (AIError, ValueError, KeyError, TypeError) as exc:
+    items, exc = None, None
+    for attempt in range(2):                           # a free model sometimes breaks the JSON beyond repair: ask once more
+        try:
+            data = _extract_json(_complete(llm, system, user))
+            items = data.get("scenes") if isinstance(data, dict) else None
+            if not isinstance(items, list):
+                raise ValueError("no 'scenes' list in the answer")
+            break
+        except (AIError, ValueError, KeyError, TypeError) as e:
+            items, exc = None, e
+    if items is None:
         info["notes"].append(f"AI storyboard ({info['provider']}) failed: {exc}; the separate director and object "
                              "picker are used instead.")
         return StoryboardResult(info=info)

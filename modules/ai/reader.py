@@ -87,16 +87,76 @@ def local_visual(text: str) -> str:
     return "a simple family-friendly symbolic icon scene showing " + ", ".join(words) if words else "a simple abstract scene"
 
 
+def _repair_json(text: str, max_fixes: int = 60) -> dict:
+    """Free text models often break JSON in small ways: a missing comma, a trailing comma, an unescaped quote inside a
+    string, an answer cut off before the closing brackets. Fix what the parser points at, one error at a time."""
+    for _ in range(max_fixes):
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as exc:
+            pos, msg = exc.pos, exc.msg
+            before = text[:pos].rstrip()
+            if "trailing comma" in msg and text[pos:pos + 1] == ",":
+                text = text[:pos] + text[pos + 1:]
+            elif "delimiter" in msg and "','" in msg:
+                if before.endswith('"') and pos < len(text) and text[pos] not in '"{[0-9-tfn':
+                    q = len(before) - 1                      # an unescaped quote closed the string too early
+                    text = text[:q] + '\\"' + text[q + 1:]
+                else:                                         # a comma is missing between two values
+                    text = before + "," + text[len(before):]
+            elif "':'" in msg and before.endswith('"'):
+                q = len(before) - 1
+                text = text[:q] + '\\"' + text[q + 1:]
+            elif "double quotes" in msg or "Expecting property name" in msg:
+                if before.endswith(","):                      # a trailing comma before } or ]
+                    text = before[:-1] + text[len(before):]
+                else:
+                    raise
+            elif "Unterminated string" in msg or "Expecting value" in msg or pos >= len(text.rstrip()):
+                closed = _close_open(text)                    # the answer was cut off
+                if closed == text:
+                    raise
+                text = closed
+            else:
+                raise
+    return json.loads(text)
+
+
+def _close_open(text: str) -> str:
+    """Close an unfinished string, drop a dangling comma/colon and close every bracket that is still open."""
+    stack, in_str, esc = [], False, False
+    for ch in text:
+        if in_str:
+            esc = (ch == "\\") and not esc
+            if ch == '"' and not esc:
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+    out = text + ('"' if in_str else "")
+    out = re.sub(r"[,:\s]+$", "", out)
+    return out + "".join(reversed(stack))
+
+
 def _extract_json(raw: str) -> dict:
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
     try:
         return json.loads(raw)
     except ValueError:
-        a, b = raw.find("{"), raw.rfind("}")
-        if a < 0 or b <= a:
+        a = raw.find("{")
+        if a < 0:
             raise
-        return json.loads(raw[a:b + 1])
+        b = raw.rfind("}")
+        body = raw[a:b + 1] if b > a else raw[a:]
+        try:
+            return json.loads(body)
+        except ValueError:
+            return _repair_json(body)
 
 
 SLEEP = time.sleep
