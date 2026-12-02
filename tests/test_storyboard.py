@@ -327,3 +327,16 @@ def test_country_and_revolution_are_not_water_and_internet():
     assert not [k for k, _ in find_concepts(text) if k in ("drop", "signal")]
     assert ("drop", 0) in find_concepts("nước sôi làm nắp nồi rung")
     assert ("signal", 0) in find_concepts("mạng internet rất nhanh")
+
+
+def test_storyboard_does_not_ask_again_when_the_provider_is_out_of_quota():
+    class Quota:
+        name = "quota"
+        calls = 0
+
+        def complete(self, system, user):
+            Quota.calls += 1
+            raise AIError("HTTP 429 quota exceeded")
+    from modules.ai.storyboard import plan_storyboard
+    res = plan_storyboard(Quota(), [Scene(scene_id=0, narration="Xin chào các bạn.")], "chủ đề")
+    assert Quota.calls == 1 and not res.ok

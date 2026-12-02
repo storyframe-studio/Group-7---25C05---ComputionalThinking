@@ -201,7 +201,10 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
             if not isinstance(items, list):
                 raise ValueError("no 'scenes' list in the answer")
             break
-        except (AIError, ValueError, KeyError, TypeError) as e:
+        except AIError as e:                           # quota / network: asking again only burns more requests
+            items, exc = None, e
+            break
+        except (ValueError, KeyError, TypeError) as e:
             items, exc = None, e
     if items is None:
         info["notes"].append(f"AI storyboard ({info['provider']}) failed: {exc}; the separate director and object "
