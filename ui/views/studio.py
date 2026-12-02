@@ -94,6 +94,8 @@ def render() -> None:
             html(C.alert("warn", "Google voice used instead of the Edge voice",
                          f"Microsoft's Edge service sent no audio, so {part} is read by the Google voice (gTTS). "
                          "Try again later to get the Edge voice. Reason: " + _html.escape(str(vf.get("reason", ""))[:220])))
+        if rep.get("ai_quota"):                                   # Gemini out of quota: say why the video may fit less well
+            html(C.alert("warn", "Gemini quota used up", _html.escape(str(rep["ai_quota"]))))
         ai_img, ai_notes = rep.get("ai_images"), rep.get("ai_notes") or []
         if ai_img and ai_img.get("scenes_with_image", 0) < ai_img.get("scenes_total", 0):
             errs = "; ".join(e[:160] for e in ai_img.get("errors", [])[:3]) or "no picture was returned"

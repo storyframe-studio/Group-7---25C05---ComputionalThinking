@@ -8,11 +8,13 @@ Both send the user's text to an online service: the caller must have the user's 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
+import time
 from typing import Optional, Protocol
 
-from modules.ai.net import AIError, http_request
+from modules.ai.net import LONG_WAIT_S, AIError, http_request
 
 
 class LLM(Protocol):
@@ -74,6 +76,18 @@ class PollinationsLLM:
             raise AIError(f"unexpected answer from Pollinations (vision): {raw[:120]!r}") from exc
 
 
+# Circuit breaker: after a "quota used up" answer, Gemini is not called again until the quota is expected back.
+# Kept in memory only (one entry per model + key), shared by every run of this process, forgotten on restart.
+CLOCK = time.monotonic
+UNKNOWN_BLOCK_S = 3600.0             # the server gave no usable retry time: try again after an hour
+MAX_BLOCK_S = 24 * 3600.0
+_BLOCKED: dict = {}                  # (model, key hash) -> CLOCK() value when calls may start again
+
+
+def reset_quota_memory() -> None:
+    _BLOCKED.clear()
+
+
 class GeminiLLM:
     """Gemini API through a free AI Studio key. The model name can change: set GEMINI_TEXT_MODEL to override."""
     name = "gemini-text"
@@ -85,13 +99,33 @@ class GeminiLLM:
         if not self.api_key:
             raise AIError("GEMINI_API_KEY is not set (create a free key at https://aistudio.google.com/apikey)")
 
+    def _quota_key(self) -> tuple:
+        return self.model, hashlib.sha1(self.api_key.encode("utf-8")).hexdigest()[:12]
+
+    def blocked_for(self) -> float:
+        """Seconds until this model + key may be called again (0 = now)."""
+        return max(0.0, _BLOCKED.get(self._quota_key(), 0.0) - CLOCK())
+
+    def _request(self, url: str, body: dict) -> bytes:
+        left = self.blocked_for()
+        if left:
+            raise AIError(f"Gemini quota used up: not called again for about {_span(left)}", quota_exhausted=True,
+                          retry_after=left)
+        try:
+            return http_request(url, data=json.dumps(body).encode("utf-8"), timeout=self.timeout,
+                                headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key})
+        except AIError as exc:
+            if exc.quota_exhausted:
+                wait = exc.retry_after if exc.retry_after > LONG_WAIT_S else UNKNOWN_BLOCK_S
+                _BLOCKED[self._quota_key()] = CLOCK() + min(wait, MAX_BLOCK_S)
+            raise
+
     def complete(self, system: str, user: str) -> str:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}}
-        raw = http_request(url, data=json.dumps(body).encode("utf-8"), timeout=self.timeout,
-                           headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key})
+        raw = self._request(url, body)
         try:
             return json.loads(raw)["candidates"][0]["content"]["parts"][0]["text"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
@@ -105,8 +139,7 @@ class GeminiLLM:
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": gparts}],
                 "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}}
-        raw = http_request(url, data=json.dumps(body).encode("utf-8"), timeout=self.timeout,
-                           headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key})
+        raw = self._request(url, body)
         try:
             return json.loads(raw)["candidates"][0]["content"]["parts"][0]["text"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
@@ -145,6 +178,22 @@ class FallbackLLM:
             except AIError as exc:
                 last = exc
         raise last or AIError("no AI provider here can look at pictures")
+
+
+def _span(seconds: float) -> str:
+    return f"{seconds / 3600:.0f} h" if seconds >= 5400 else f"{max(1, round(seconds / 60))} min"
+
+
+def quota_notice(llm) -> str:
+    """One sentence for the user when a Gemini behind `llm` is out of quota, else "" (never calls anything)."""
+    for p in getattr(llm, "providers", [llm]):
+        left = p.blocked_for() if isinstance(p, GeminiLLM) else 0.0
+        if left:
+            other = ("the backup AI (Pollinations) was tried instead, and built-in rules cover what it could not do"
+                     if len(getattr(llm, "providers", [])) > 1 else "the AI steps use built-in rules instead")
+            return (f"Gemini has used up its quota (expected back in about {_span(left)}): {other}. "
+                    "The video may match the narration less closely.")
+    return ""
 
 
 LLM_CHOICES = ("off", "auto", "pollinations", "gemini")

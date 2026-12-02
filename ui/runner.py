@@ -336,6 +336,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
                      soft_subtitles=p.subtitles != "off", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops,
+                     ai_quota=ai.quota if ai else "",
                      glyph_cache=storage.videos_dir().parent / "ai_cache" / "glyphs")
     facts = facts_from_pipeline(res.pipeline, len(claims))
     silent = bool(res.report.get("voice_is_silent")) if res.ok else None

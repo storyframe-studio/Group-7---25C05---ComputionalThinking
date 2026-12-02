@@ -7,7 +7,7 @@ from typing import Optional
 
 from core.config import OUTPUT_DIR
 from modules.ai.images import ArtService, export_kit, make_image_provider
-from modules.ai.llm import make_llm
+from modules.ai.llm import make_llm, quota_notice
 from modules.ai.net import AIError
 from modules.ai.reader import ReadResult, local_visual, read_input
 
@@ -20,6 +20,7 @@ class AIPlan:
     read: Optional[ReadResult] = None
     notes: list = field(default_factory=list)
     cache: Optional[object] = None                # output cache Lookup of the AI read (None: no cache was used)
+    quota: str = ""                               # set when Gemini ran out of quota while reading (shown to the user)
 
 
 def prepare_ai(request: str, reference: str, claims: Optional[list], *, read_kind: str = "off", image_kind: str = "off",
@@ -41,6 +42,7 @@ def prepare_ai(request: str, reference: str, claims: Optional[list], *, read_kin
         else:
             plan.read = read_input(request, reference, llm, n_scenes)
         plan.notes += plan.read.notes
+        plan.quota = quota_notice(llm)
         if plan.read.claims:
             plan.claims, plan.visuals = plan.read.claims, plan.read.visuals
             plan.notes.append(f"AI claims kept: {len(plan.read.claims)} (about {len(plan.read.claims) * 18 / 165 * 60:.0f} s of narration).")

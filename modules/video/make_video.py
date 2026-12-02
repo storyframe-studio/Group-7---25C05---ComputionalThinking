@@ -160,7 +160,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                style: Style = Style(), progress: Optional[Callable[[float, str], None]] = None,
                max_adjustments: int = MAX_ADJUSTMENTS, visual_engine: bool = True,
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
-               ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None,
+               ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None, ai_quota: str = "",
                on_stage: Optional[Callable[[str, str, str], None]] = None) -> VideoResult:
     out_path = Path(out_path)
     if work_dir is None:                                  # dry run: scratch space only, nothing left behind
@@ -380,6 +380,12 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
     if getattr(engine, "note", ""):                 # Edge gave no audio: the Google voice was used (voice.FallbackEngine)
         report["voice_fallback"] = {"used": True, "after_edge_parts": engine.primary_ok, "reason": engine.reason[:300]}
         report["notes"] = report.get("notes", []) + [engine.note]
+    if director is not None:
+        from modules.ai.llm import quota_notice
+        ai_quota = quota_notice(director) or ai_quota
+    if ai_quota:
+        report["ai_quota"] = ai_quota
+        report["notes"] = report.get("notes", []) + [ai_quota]
     if director_info:
         report["director"] = director_info
     if picker_info:
@@ -635,7 +641,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    fps=a.fps, burn_subtitles=not a.no_burn, soft_subtitles=not a.no_soft_subs,
                    render=not a.dry_run, progress=show, visual_engine=not a.no_visual_engine, quality=a.quality,
                    art=ai.art if ai else None, visuals=ai.visuals if ai else None,
-                   ai_notes=ai.notes if ai else (), director=director, mocap=mocap)
+                   ai_notes=ai.notes if ai else (), director=director, mocap=mocap,
+                   ai_quota=ai.quota if ai else "")
     print()
     for line in r.log:
         print("  adjust:", line)
