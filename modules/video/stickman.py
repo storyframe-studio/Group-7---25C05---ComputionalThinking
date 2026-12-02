@@ -67,6 +67,14 @@ HATS = ("none", "cap", "top_hat", "helmet", "nightcap", "explorer", "rain_hat", 
 HAT_BY_DOMAIN = {"space": "helmet", "economy": "top_hat", "nature": "explorer", "sleep": "nightcap",
                  "weather": "rain_hat", "tech": "headset", "transport": "cap", "generic": "none"}
 SHADOW_RX, SHADOW_RY = 70.0, 7.0      # ground shadow under the feet (the same size the backdrop used to bake in)
+# v4 phase 4: the SECOND figure of a scene (a listener / learner / helper): kind -> (size, hat, line colour).
+# It stands on the far side of the objects, faces the presenter, does not talk (closed mouth) and only reacts.
+SECOND_KINDS = {"listener": (1.0, "none", (96, 74, 62)), "child": (0.72, "cap", (70, 96, 150)),
+                "student": (0.9, "cap", (70, 110, 90)), "worker": (1.0, "hard_hat", (120, 84, 40)),
+                "expert": (1.0, "explorer", (110, 70, 110))}
+LISTEN_ACTIONS = ("idle", "nod", "think", "shrug", "surprised", "laugh", "cheer", "sad", "nervous", "smug", "angry",
+                  "wave", "jump", "idea")
+
 HAT_ROOM = 40.0                         # extra canvas above the head for a hat
 
 
@@ -647,6 +655,8 @@ class StickmanLayer(Layer):
     hat: str = "none"                                # one of HATS
     shadow: Optional[tuple] = None                   # RGBA of the ground shadow drawn under the feet; None = no shadow
     enter: str = "walk"                              # "walk" | "stand" (see motion_planner.ENTER_EVERY)
+    silent: bool = False                             # v4 phase 4: a listener never moves its mouth
+    size: float = 1.0                                # v4 phase 4: 0.72 = a child (scaled around the feet)
     _cache: dict = field(default_factory=dict, repr=False)
 
     def impacts(self, dur: float) -> list[float]:
@@ -670,6 +680,8 @@ class StickmanLayer(Layer):
 
     def spans(self, dur: float) -> list[tuple[float, float, int]]:
         audio = min(self.audio_s, dur) if self.audio_s else dur * 0.92
+        if self.silent:
+            return []
         key = ("spans", round(audio, 3))
         if key not in self._cache:
             self._cache[key] = speech_spans(self.narration, audio)
@@ -780,9 +792,12 @@ class StickmanLayer(Layer):
         self._head(d, P["head"], pose, k, t, dur)
         seg("shoulder", "elbow_f", "hand_f")                  # front arm in front of the body
         hand("hand_f")
-        fig = canvas.resize((w, h), Image.LANCZOS)
+        sz = self.size
+        fig = canvas.resize((max(1, int(w * sz)), max(1, int(h * sz))), Image.LANCZOS)
         if a < 1.0:
             fig.putalpha(fig.getchannel("A").point(lambda v: int(v * a)))
+        if sz != 1.0:                                         # scaled around the feet: they stay on the ground
+            x0, y0 = int(x - (x - x0) * sz), int(gy - (gy - y0) * sz)
         img.paste(fig, (x0, y0), fig)
 
     def _paint_shadow(self, img: Image.Image, j: dict, gy: float, a: float) -> None:
@@ -791,7 +806,7 @@ class StickmanLayer(Layer):
         air = max(0.0, gy - max(j["foot_f"][1], j["foot_b"][1]))
         k = max(0.4, 1.0 - air / 160.0)
         cx = (j["foot_f"][0] + j["foot_b"][0]) / 2
-        rx, ry = SHADOW_RX * k, SHADOW_RY * k
+        rx, ry = SHADOW_RX * k * self.size, SHADOW_RY * k * self.size
         x0, y0 = int(cx - rx - 2), int(gy + 5 - ry - 2)
         ov = Image.new("RGBA", (int(2 * rx) + 5, int(2 * ry) + 5), (0, 0, 0, 0))
         r, g, b, al = self.shadow
@@ -961,7 +976,8 @@ def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: st
                    audio_s: Optional[float] = None, script: Optional[Sequence[Beat]] = None, seed: int = 0,
                    z: int = 3, directions: Optional[Sequence[tuple]] = None, clips: Optional[dict] = None,
                    mood: Optional[str] = None, hat: str = "none", shadow: Optional[tuple] = None,
-                   enter: str = "walk") -> StickmanLayer:
+                   enter: str = "walk", silent: bool = False, size: float = 1.0,
+                   color: Optional[tuple] = None, name: str = "stickman") -> StickmanLayer:
     """One jointed figure standing at stage.fx on stage.gy, facing stage.s."""
     if script is None and pose not in MAIN_ACTION:
         raise ValueError(f"unknown pose {pose!r}")
@@ -970,7 +986,8 @@ def stickman_layer(stage: Stage, pose: str, *, role: str = "body", narration: st
     if hat not in HATS:
         raise ValueError(f"unknown hat {hat!r}; known: {', '.join(HATS)}")
     blank = Image.new("RGBA", (2, 2), (0, 0, 0, 0))
-    return StickmanLayer(name="stickman", sprite=blank, x=hold(stage.fx), y=hold(stage.gy), z=z, stage=stage,
+    return StickmanLayer(name=name, sprite=blank, x=hold(stage.fx), y=hold(stage.gy), z=z, stage=stage,
                          pose_name=pose, role=role, narration=narration, audio_s=audio_s,
                          script=list(script) if script else None, directions=list(directions) if directions else None, clips=clips,
-                         mood=mood, hat=hat, shadow=shadow, enter=enter, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)
+                         mood=mood, hat=hat, shadow=shadow, enter=enter, silent=silent, size=size,
+                         color=color or INK, seed=seed if seed else zlib.crc32(f"{pose}|{narration}".encode()) % 1000)

@@ -32,10 +32,12 @@ from modules.ai.llm import LLM
 from modules.ai.net import AIError
 from modules.ai.object_picker import MAX_NEW, MAX_PER_SCENE, _check as _check_objects, catalog, clean_palette, clean_setting
 from modules.ai.reader import _complete, _extract_json
-from modules.video.stickman import AIMED, EXPRESSIONS
+from modules.video.stickman import AIMED, EXPRESSIONS, LISTEN_ACTIONS, SECOND_KINDS
 from modules.visual_engine.topic import DOMAINS
 
 MAX_BEATS = 5
+MAX_SECOND_SHARE = 0.4     # v4 phase 4: at most this share of the scenes get a second figure (the rest: the presenter alone)
+MAX_REACTIONS = 3
 MAX_LOCATIONS = 3          # v4 phase 2: AI backgrounds per video (each one is cached on disk by its description)
 # the scene's feeling -> the figure's resting face (stickman.EXPRESSIONS)
 EMOTIONS = {"neutral": "neutral", "curious": "think", "thoughtful": "think", "happy": "happy", "excited": "laugh",
@@ -71,6 +73,11 @@ For EACH scene give:
    only when the words carry that feeling (at most one per scene), never the same action twice in a row, jump and cheer
    rarely; the first scene starts with wave, the last ends with nod or cheer.
 4. "location": the id of the place where this scene happens (see LOCATIONS below).
+5. "second" (OPTIONAL, usually leave it out): a SECOND stick figure that only listens and reacts, for a scene where the
+   narration clearly involves ANOTHER PERSON who watches, learns, listens or is told something (a teacher and a child, a
+   craftsman and an apprentice, a friend, an audience). {{"kind":"child","reactions":[{{"word":6,"action":"nod","face":"happy"}}]}}
+   kind: {kinds}. reactions: 1 to {max_react} reactions of THAT figure at the words where it reacts, actions:
+   {listen}. It never talks and never points. Use it in at most {share}% of the scenes, never in two scenes in a row.
 Do not show the same object in more than 3 scenes, nor in two scenes in a row unless the narration names it again.
 Also for the whole video: "domain" (one of: {domains}) and "locations": 1 to {max_loc} people-free PLACES that the
 narration moves through, in order of first use. Each: "id" (one short English word), "setting" (6 to 20 English
@@ -97,6 +104,7 @@ class StoryboardResult:
     domain: str = ""
     setting: str = ""
     palette: Optional[tuple] = None
+    second: dict = field(default_factory=dict)         # v4 phase 4: scene_id -> (kind, [(action, word, face)])
     locations: dict = field(default_factory=dict)      # v4 phase 2: location id -> (setting, palette or None)
     scene_location: dict = field(default_factory=dict) # scene_id -> location id
     info: dict = field(default_factory=dict)
@@ -178,6 +186,8 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
         return StoryboardResult(info=info)
     menu = "\n".join(f"- {c['key']}: {c['shows']} | {c['motion']}" + (" | wide" if c["wide"] else "") for c in catalog())
     system = SYSTEM.format(emotions=", ".join(EMOTIONS), max_n=max_n, max_new=MAX_NEW, max_beats=max_beats,
+                           kinds=", ".join(SECOND_KINDS), max_react=MAX_REACTIONS, listen=", ".join(LISTEN_ACTIONS),
+                           share=int(MAX_SECOND_SHARE * 100),
                            max_loc=MAX_LOCATIONS,
                            actions=", ".join(f"{a} ({ACTION_HELP[a]})" for a in ALLOWED),
                            faces=", ".join(f"{f} ({FACE_HELP.get(f, f)})" for f in EXPRESSIONS),
@@ -238,6 +248,12 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
             res.directions[sid] = beats
         res.moods[sid] = mood
         loc_raw[sid] = item.get("location")
+        sec = check_second(item.get("second"), n, mood)
+        if sec:
+            res.second[sid] = sec
+        elif item.get("second"):
+            info["rejected"].append(f"scene {sid}: unusable 'second' figure")
+    limit_second(res.second, [s.scene_id for s in scenes], info)
     planned = set(res.directions) | set(res.picks) | set(res.new)
     info["scenes_planned"] = len(planned)
     res.ok = len(planned) * 2 >= len(scenes)
@@ -248,6 +264,7 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
     res.setting = first[0] if first else clean_setting(data.get("setting"))      # the first place = the video's
     res.palette = (first[1] if first else None) or clean_palette(data.get("sky"), data.get("ground"))
     info.update(domain=res.domain, setting=res.setting, new_objects=names,
+                second={str(k): v[0] for k, v in res.second.items()},
                 locations={k: v[0] for k, v in res.locations.items()},
                 scene_location={str(k): v for k, v in res.scene_location.items()},
                 picks={str(k): [o for o, _ in v] for k, v in res.picks.items()},
@@ -256,6 +273,44 @@ def plan_storyboard(llm: LLM, scenes: Sequence, topic: str = "", max_n: int = MA
     if missing:
         info["notes"].append(f"No storyboard for scene(s) {missing}: they use the keyword rules.")
     return res
+
+
+def check_second(raw, n_words: int, mood: str) -> Optional[tuple]:
+    """(kind, [(action, word, face)]) of a valid second figure, else None. Unknown kind -> 'listener'; reactions that are
+    not listening actions, or outside the narration, are dropped; same action twice in a row adds nothing."""
+    if not isinstance(raw, dict):
+        return None
+    kind = str(raw.get("kind", "") or "").strip().lower()
+    kind = kind if kind in SECOND_KINDS else "listener"
+    out: list = []
+    for r in raw.get("reactions") if isinstance(raw.get("reactions"), list) else []:
+        if not isinstance(r, dict):
+            continue
+        action, w = str(r.get("action", "")).strip().lower(), _int(r.get("word"))
+        face = str(r.get("face", "") or "").strip().lower()
+        if action not in LISTEN_ACTIONS or w is None or not 0 <= w < n_words:
+            continue
+        if not out or out[-1][0] != action:
+            out.append((action, w, face if face in EXPRESSIONS else mood))
+    out.sort(key=lambda x: x[1])
+    return kind, out[:MAX_REACTIONS]
+
+
+def limit_second(second: dict, scene_ids: Sequence, info: dict) -> None:
+    """In place: at most MAX_SECOND_SHARE of the scenes (rounded up, at least 1 when asked), never two scenes in a row."""
+    cap = max(1, int(len(scene_ids) * MAX_SECOND_SHARE + 0.999))
+    prev, kept = None, 0
+    for sid in scene_ids:
+        if sid not in second:
+            prev = None
+            continue
+        if kept >= cap or prev is not None:
+            info["fixed"].append(f"scene {sid}: second figure removed ({'limit' if kept >= cap else 'two in a row'})")
+            del second[sid]
+            prev = None
+            continue
+        kept += 1
+        prev = sid
 
 
 def _loc_id(v) -> str:

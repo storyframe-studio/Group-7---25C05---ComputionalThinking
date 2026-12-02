@@ -326,7 +326,8 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                 return compose_topic_scenes(res.scenes, profile, style, directions, clips, backdrop=backdrop_img,
                                             variant=variant, picks=picks, palette=palette, moods=moods,
                                             plan_first=board is not None, scene_backdrops=scene_backdrops,
-                                            scene_palettes=scene_palettes, locations=scene_locs, exclude=exclude)
+                                            scene_palettes=scene_palettes, locations=scene_locs, exclude=exclude,
+                                            seconds=board.second if board is not None else None)
             composed = _compose()
             if director is not None and board is not None and res.timeline is not None:
                 from modules.ai.llm import supports_vision

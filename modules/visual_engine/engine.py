@@ -31,6 +31,8 @@ MAX_OBJECTS_WITH_WIDE = 2
 RECENT = 2                                       # a scene may not repeat the object set of the last RECENT scenes
 STAGE_MARGIN = 100
 FILLER_ONLY_WHEN_EMPTY = True                    # v4: no filler object next to an object the narration mentions
+SECOND_ROOM = 200                                # v4 phase 4: px the objects give up for the second figure
+SECOND_EDGE = 200                                # ... which stands this far from the edge opposite the presenter
 AIM_GROUND, AIM_AIR = -12.0, 20.0               # v4: degrees the figure's hand goes down / up to reach an object
 SHOW_PULSE = 0.14                                # v4: an object grows this much when the figure presents / points at it
 RELAX_REPEAT = True                             # v3: when no fresh object exists, differing from the LAST scene is enough
@@ -205,6 +207,7 @@ class TopicScene:
     tags: tuple = ()                                           # drawing variants of the video (TopicProfile.tags)
     mood: Optional[str] = None                                 # v4 storyboard: the figure's resting face in this scene
     location: Optional[str] = None                             # v4 phase 2: the storyboard place (render: longer fade)
+    second: Optional[tuple] = None                             # v4 phase 4: (kind, [(action, word, face)]) of a 2nd figure
     _built: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -219,7 +222,8 @@ class TopicScene:
         w = st.size[0]
         if not self.actor:
             return STAGE_MARGIN, w - STAGE_MARGIN
-        return (STAGE_MARGIN, w - 520) if self.mirror else (520, w - STAGE_MARGIN)
+        room = SECOND_ROOM if self.second else 0
+        return (STAGE_MARGIN + room, w - 520) if self.mirror else (520, w - STAGE_MARGIN - room)
 
     def build_layers(self, duration_s: float, audio_s: float, st: Style) -> list[Layer]:
         key = (round(duration_s, 3), round(audio_s, 3))
@@ -256,9 +260,25 @@ class TopicScene:
                                        audio_s=min(audio_s, duration_s), directions=self._figure_directions(), clips=self.clips,
                                        hat=hat_for(self.domain), shadow=FIGURE_SHADOW, enter=self.plan.enter,
                                        mood=self.mood)
+            if self.second:
+                layers.append(self._second_figure(stage, st, audio_s, duration_s))
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
         return layers
+
+    # ---- v4 phase 4: the second figure
+    def _second_figure(self, stage: Stage, st: Style, audio_s: float, duration_s: float) -> Layer:
+        """A silent listener on the far side of the objects, facing the presenter. It only reacts (nod, think, laugh...)."""
+        from modules.video.stickman import SECOND_KINDS, stickman_layer
+        kind, reactions = self.second
+        size, hat, color = SECOND_KINDS.get(kind, SECOND_KINDS["listener"])
+        n = len(self.narration.split())
+        dirs = [tuple(r) for r in reactions] or [("idle", 0, None), ("nod", max(1, n // 2), None)]
+        st2 = Stage(fx=SECOND_EDGE if self.mirror else st.size[0] - SECOND_EDGE, cx=stage.cx, s=-stage.s, gy=GROUND_Y,
+                    accent=self.accent, accent2=self.accent2, energy=self.plan.energy)
+        return stickman_layer(st2, "think", narration=self.narration, audio_s=min(audio_s, duration_s), directions=dirs,
+                              mood=self.mood, hat=hat, shadow=FIGURE_SHADOW, enter="stand", silent=True, size=size,
+                              color=color, name="stickman2", z=3)
 
     # ---- v4 storyboard: gestures that show an object
     def _figure_directions(self) -> Optional[list]:
@@ -305,13 +325,19 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                         total: int = 1, recent: Sequence[tuple] = (), directions: Optional[list] = None, clips: Optional[dict] = None,
                         backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
                         palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False,
-                        location: Optional[str] = None, exclude: Sequence[str] = ()) -> TopicScene:
+                        location: Optional[str] = None, exclude: Sequence[str] = (),
+                        second: Optional[tuple] = None) -> TopicScene:
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints,
                              plan_first=plan_first)
     if exclude:                                                # v4 phase 3: the critic found these wrong for this scene
         kept = [c for c in choices if c.key not in exclude]
         choices = kept or choices                              # never leave the scene without a picture
+    if second:                                                 # v4 phase 4: room for a second figure: 2 objects, none wide
+        if not profile.actor or _wide([c.key for c in choices]):
+            second = None
+        else:
+            choices = choices[:2]
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
@@ -327,7 +353,7 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,
                       accent2=accent2, trend=trend, vietnamese=profile.vietnamese, layout=f"cutout:{plan.prop}",
                       requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags),
-                      mood=mood, location=location)
+                      mood=mood, location=location, second=second)
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),
@@ -336,7 +362,8 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
                          picks: Optional[dict] = None, palette: Optional[tuple] = None,
                          moods: Optional[dict] = None, plan_first: bool = False,
                          scene_backdrops: Optional[dict] = None, scene_palettes: Optional[dict] = None,
-                         locations: Optional[dict] = None, exclude: Optional[dict] = None) -> dict[int, TopicScene]:
+                         locations: Optional[dict] = None, exclude: Optional[dict] = None,
+                         seconds: Optional[dict] = None) -> dict[int, TopicScene]:
     """All scenes of a video, in order, so a scene can avoid repeating the pictures of the previous ones.
     picks: scene_id -> [(object key, word index)] from the AI object picker (optional); the keys may be AI-designed
     objects (glyphs.py, "x_...").  palette: the topic's (sky top, sky bottom, ground) colours (optional).
@@ -351,7 +378,8 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
                                  hints=(picks or {}).get(sc.scene_id, ()),
                                  palette=(scene_palettes or {}).get(sc.scene_id, palette), mood=(moods or {}).get(sc.scene_id),
                                  plan_first=plan_first, location=(locations or {}).get(sc.scene_id),
-                                 exclude=tuple((exclude or {}).get(sc.scene_id, ())))
+                                 exclude=tuple((exclude or {}).get(sc.scene_id, ())),
+                                 second=(seconds or {}).get(sc.scene_id))
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
     return out

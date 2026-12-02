@@ -206,3 +206,86 @@ def test_make_video_draws_one_background_per_place(tmp_path):
     prompts = [p for _, p in prov.calls]
     assert len(prompts) == 2                                                 # one picture per place, no more
     assert any("cave" in p for p in prompts) and any("library" in p for p in prompts)
+
+
+# ------------------------------------------------------------------ v4 phase 4: the second figure
+import numpy as np
+from modules.ai.storyboard import MAX_REACTIONS, check_second, limit_second
+from modules.video.stickman import SECOND_KINDS
+
+
+def test_second_figure_is_validated():
+    raw = {"kind": "Child", "reactions": [{"word": 6, "action": "nod", "face": "happy"},
+                                          {"word": 7, "action": "nod"},                      # same action again: dropped
+                                          {"word": 2, "action": "point"},                    # listeners never point
+                                          {"word": 99, "action": "laugh"},                   # outside the narration
+                                          {"word": 4, "action": "think", "face": "dizzy"},
+                                          {"word": 9, "action": "laugh"}, {"word": 11, "action": "idea"},
+                                          {"word": 12, "action": "cheer"}]}
+    kind, reacts = check_second(raw, 14, "neutral")
+    assert kind == "child" and len(reacts) == MAX_REACTIONS
+    assert reacts[0] == ("think", 4, "neutral") and reacts[1] == ("nod", 6, "happy")      # sorted, bad face -> mood
+    assert check_second({"kind": "alien", "reactions": []}, 5, "happy") == ("listener", [])
+    assert check_second("yes", 5, "happy") is None and check_second(None, 5, "happy") is None
+
+
+def test_second_figures_are_limited_and_never_in_a_row():
+    second = {i: ("child", []) for i in range(10)}
+    info = {"fixed": [], "rejected": []}
+    limit_second(second, list(range(10)), info)
+    assert sorted(second) == [0, 2, 4, 6]                                       # alternate scenes, 40 % at most
+    assert len(info["fixed"]) == 6
+
+
+def test_storyboard_parses_the_second_figure():
+    ans = json.loads(ANSWER)
+    ans["scenes"][1]["second"] = {"kind": "student", "reactions": [{"word": 8, "action": "surprised", "face": "surprised"}]}
+    b = plan_storyboard(FakeLLM(json.dumps(ans)), SCENES, "x")
+    assert b.second == {1: ("student", [("surprised", 8, "surprised")])} and b.info["second"] == {"1": "student"}
+
+
+def _two(second):
+    prof = analyse_topic("x", [s.narration for s in SCENES])
+    comp = compose_topic_scenes(SCENES, prof, ST, picks={1: [("book", 2), ("bulb", 5), ("tree", 8)]}, plan_first=True,
+                                seconds={1: second} if second else None)
+    return comp[1]
+
+
+def test_the_second_figure_stands_opposite_the_presenter_and_makes_room():
+    alone, duo = _two(None), _two(("child", [("nod", 3, "happy")]))
+    assert len(duo.objects) == 2 and len(alone.objects) == 3                    # room for the listener
+    a, b = alone.region(ST), duo.region(ST)
+    assert b[1] < a[1] or b[0] > a[0]
+    layers = duo.build_layers(8.0, 7.5, ST)
+    figs = [l for l in layers if l.name in ("stickman", "stickman2")]
+    assert [l.name for l in figs] == ["stickman", "stickman2"] or [l.name for l in figs] == ["stickman2", "stickman"]
+    one, two = {l.name: l for l in figs}["stickman"], {l.name: l for l in figs}["stickman2"]
+    assert one.stage.s == -two.stage.s                                          # they face each other
+    assert abs(one.stage.fx - two.stage.fx) > 600
+    assert two.silent and two.size == SECOND_KINDS["child"][0] and two.hat == "cap"
+    assert two.spans(7.5) == [] and one.spans(7.5) != []                        # the listener never moves its mouth
+    assert any(b.action == "nod" for b in two.beats(8.0))
+
+
+def test_a_wide_object_or_no_actor_cancels_the_second_figure():
+    prof = analyse_topic("x", [s.narration for s in SCENES])
+    comp = compose_topic_scenes(SCENES, prof, ST, picks={1: [("animal", 2)]}, plan_first=True,
+                                seconds={1: ("child", [])})
+    assert comp[1].second is None and all(l.name != "stickman2" for l in comp[1].build_layers(8.0, 7.5, ST))
+
+
+def test_a_child_is_smaller_and_keeps_its_feet_on_the_ground():
+    st = Stage(fx=900, cx=700, s=-1, gy=GROUND_Y, accent=(200, 80, 80), accent2=(80, 80, 200), energy=1.0)
+
+    def feet(size):
+        lay = stickman_layer(st, "think", narration="a b c d e f", audio_s=5.0, directions=[("idle", 0, None)],
+                             enter="stand", silent=True, size=size)
+        img = Image.new("RGBA", (1280, 720), (255, 255, 255, 255))
+        lay.paint(img, 1.0, 2.0, 6.0)
+        a = np.asarray(img.convert("L")) < 200
+        ys = np.where(a.any(axis=1))[0]
+        return ys.min(), ys.max()
+    top1, bot1 = feet(1.0)
+    top2, bot2 = feet(0.72)
+    assert abs(bot1 - bot2) <= 3                                                # same ground line
+    assert (bot2 - top2) < 0.85 * (bot1 - top1)
