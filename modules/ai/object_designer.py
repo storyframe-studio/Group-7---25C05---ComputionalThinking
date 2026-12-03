@@ -31,7 +31,19 @@ from modules.ai.reader import _complete, _extract_json
 from modules.visual_engine import glyphs as G
 
 MAX_NEW = 6
-VERSION = 2                        # bump to ignore the cached designs (new prompt) - v2: richer detail rules
+VERSION = 3                        # bump to ignore the cached designs - v3: drop the weak designs made so far
+# names that have a fixed drawing: used instead of asking the AI to design them (modules/visual_engine/objects_heritage.py)
+BUILTIN = {
+    "mountain": ("mountain", "mountains", "mountain peak", "mountain range"),
+    "fire": ("fire", "campfire", "bonfire", "camp fire", "flame", "flames", "ring of fire"),
+    "river": ("river", "water", "stream", "canal", "river stream", "irrigation canal", "water source"),
+    "sword": ("sword", "ancient sword", "bronze sword"),
+    "pottery": ("pottery", "pot", "clay pot", "jar", "clay jar", "vase", "ceramic vase", "porcelain vase", "ceramic pot",
+                "pottery jar"),
+    "temple": ("temple", "pagoda", "shrine", "ancient temple", "bell tower", "temple tower"),
+    "stele": ("stele", "stone stele", "stone tablet", "stone inscription", "carved stone", "stone carving"),
+    "drum": ("bronze drum", "dong son drum", "ancient drum"),
+}
 
 SYSTEM = """You are an illustrator for a flat 2D cartoon explainer video. Draw each requested OBJECT as one small SVG icon.
 Rules for every SVG:
@@ -110,6 +122,11 @@ def design_objects(llm: Optional[LLM], names: Sequence[str], topic: str = "", ca
     keys: dict = {}
     todo = []
     for n in wanted:
+        fixed = next((k for k, names_ in BUILTIN.items() if n in names_), None)
+        if fixed:
+            keys[n] = fixed
+            info.setdefault("builtin", []).append(n)
+            continue
         g = _load(cache_dir, n)
         if g is not None:
             keys[n] = G.register(g)

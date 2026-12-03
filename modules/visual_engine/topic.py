@@ -98,6 +98,24 @@ CONCEPTS: dict[str, tuple[tuple[str, ...], list[str]]] = {
                                      "xa xỉ", "giàu", "kim cương", "đá quý", "quý hiếm", "hiếm", "đẳng cấp", "trang sức"]),
     "shield": (("tech", "generic"), ["safe$", "safety", "security", "secure", "protect", "defen", "privacy", "an toàn",
                                      "bảo vệ", "bảo mật", "an ninh", "phòng chống", "phòng ngừa"]),
+    # ---- history and landscape (objects_heritage.py). Vietnamese keywords are phrases where one syllable is ambiguous
+    # ("kiếm" is also "to look for", "đền" also "to compensate", "trống" also "empty", "tên lửa" is a rocket)
+    "mountain": (("nature", "generic"), ["mountain", "mountains", "peak$", "highland", "núi", "ngọn núi", "dãy núi",
+                                         "đồi núi", "cao nguyên"]),
+    "fire": (("nature", "generic"), ["fire$", "campfire", "bonfire", "flame", "lửa trại", "ngọn lửa", "đống lửa",
+                                     "bếp lửa", "đốt lửa", "lửa cháy", "nhóm lửa"]),
+    "river": (("nature", "generic"), ["river", "rivers", "stream$", "canal", "dòng sông", "con sông", "ven sông",
+                                      "sông ngòi", "kênh rạch", "nguồn nước"]),
+    "sword": (("generic",), ["sword", "swords", "blade$", "warrior", "thanh kiếm", "rèn kiếm", "gươm", "thanh gươm",
+                             "binh khí"]),
+    "pottery": (("generic",), ["pottery", "ceramic", "porcelain", "vase$", "đồ gốm", "gốm sứ", "bình gốm", "bình sứ",
+                               "làm gốm"]),
+    "temple": (("generic",), ["temple", "pagoda", "shrine", "đền thờ", "ngôi đền", "ngôi chùa", "chùa chiền",
+                              "đền chùa", "đình làng", "tháp chuông"]),
+    "stele": (("generic",), ["stele", "inscription", "tablet$", "carved stone", "bia đá", "bia ký", "khắc trên đá",
+                             "văn bia", "bia tiến sĩ"]),
+    "drum": (("generic",), ["drum", "drums", "drumbeat", "trống đồng", "tiếng trống", "đánh trống", "cái trống",
+                            "trống hội"]),
 }
 # phrases in which a concept's keyword means something else: the concept ignores the words of these phrases
 EXCLUDE: dict[str, list[str]] = {

@@ -832,3 +832,9 @@ from modules.visual_engine.objects_more import MORE  # noqa: E402
 
 for _key, (_build, _wide, _ground, _motion) in MORE.items():
     OBJECTS[_key] = ObjectInfo(_build, wide=_wide, ground=_ground, motion=_motion)
+
+# history and landscape (modules/visual_engine/objects_heritage.py)
+from modules.visual_engine.objects_heritage import HERITAGE  # noqa: E402
+
+for _key, (_build, _wide, _ground, _motion) in HERITAGE.items():
+    OBJECTS[_key] = ObjectInfo(_build, wide=_wide, ground=_ground, motion=_motion)
