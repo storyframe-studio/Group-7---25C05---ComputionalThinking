@@ -88,3 +88,17 @@ def test_auto_goes_to_the_backup_and_says_why(monkeypatch):
     assert chain.complete("s", "u") == "{}" and chain.complete("s", "u") == "{}" and len(calls) == 1
     assert "backup AI" in L.quota_notice(chain) and "built-in rules instead" in L.quota_notice(gemini)
     assert L.quota_notice(Backup()) == "" and L.quota_notice(None) == ""
+
+
+def test_frames_are_not_sent_to_anonymous_pollinations(monkeypatch):
+    from modules.ai.critic import review_scenes
+    from core.models import Scene
+    monkeypatch.delenv("POLLINATIONS_API_KEY", raising=False)
+    calls = _serve(monkeypatch, 429, DAILY)
+    chain = L.FallbackLLM([L.GeminiLLM(api_key="k"), L.PollinationsLLM()])
+    chain.name = "auto(groq-text)"                           # left over from the storyboard
+    scene = Scene(scene_id=0, narration="n", explain_pattern="example", importance=0.5, facet="science")
+    for _ in range(2):
+        info = review_scenes(chain, [scene], {0: b"\xff\xd8x"}, {}).info
+        assert "quota" in info["notes"][0] and info["provider"] == "auto(no vision answer)"
+    assert len(calls) == 1 and "generativelanguage" in calls[0]

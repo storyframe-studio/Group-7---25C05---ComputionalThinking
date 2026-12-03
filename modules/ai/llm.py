@@ -206,7 +206,8 @@ class FallbackLLM:
         """The first provider that can look at pictures and answers wins."""
         last: Optional[AIError] = None
         for p in self.providers:
-            if not supports_vision(p):
+            # anonymous Pollinations refuses a request this big (HTTP 413, 16,000 characters): do not send the frames
+            if not supports_vision(p) or (isinstance(p, PollinationsLLM) and not p.api_key):
                 continue
             try:
                 out = p.complete_vision(system, parts)
@@ -214,7 +215,8 @@ class FallbackLLM:
                 return out
             except AIError as exc:
                 last = exc
-        raise last or AIError("no AI provider here can look at pictures")
+        self.name = "auto(no vision answer)"                  # not the name left over from an earlier text call
+        raise last or AIError("no AI provider here can look at pictures (set GEMINI_API_KEY)")
 
 
 def _span(seconds: float) -> str:

@@ -110,6 +110,7 @@ def review_scenes(llm, scenes: Sequence, frames: Mapping[int, bytes], shown: Map
         if not isinstance(items, list):
             raise ValueError("no 'scenes' list in the answer")
     except (AIError, ValueError, KeyError, TypeError) as exc:
+        info["provider"] = getattr(llm, "name", info["provider"])
         info["notes"].append(f"AI critic ({info['provider']}) failed: {exc}; the video keeps its plan.")
         return CriticResult(info=info)
     info["provider"] = getattr(llm, "name", info["provider"])

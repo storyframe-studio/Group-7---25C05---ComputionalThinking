@@ -63,6 +63,9 @@ For EACH scene give:
    is a four-legged beast, never people; "house" is one home; "sound" is a loudspeaker. PEOPLE are acted by the stick
    figure, never shown as objects. Fewer is better than a weak picture. At most one "wide" object per scene.
    At most {max_new} different new names in the whole video; reuse a name in other scenes.
+   MATCH THE TIME of the story: for history or old times never show modern things (no "building" skyscrapers, no
+   "sound" loudspeaker, no phone, car or camera) - use what existed then (temple, drum, pottery, a NEW "wooden house").
+   A weapon, tool or object belongs only in a scene whose words are about it: never carry it over to another subject.
 3. "beats": 2 to {max_beats} gestures of the stick figure, in order, the first at word 0, at least 4 words apart:
    {{"word":0,"action":"talk","face":"think"}}. A gesture that shows an object ("point" or "present") MUST name it:
    {{"word":5,"action":"present","face":"happy","target":"woven basket"}} - use "present" when the narrator introduces
@@ -83,8 +86,8 @@ Also for the whole video: "domain" (one of: {domains}) and "locations": 1 to {ma
 narration moves through, in order of first use. Each: "id" (one short English word), "setting" (6 to 20 English
 words describing the place as a calm background: no people, no animals, no text) and its soft light colours
 "sky" = [top, bottom] and "ground" as #rrggbb. Use ONE location when the whole video stays in one place or talks in
-general; add another only when the narration clearly moves to another place or time (a cave long ago -> a village ->
-a modern library). Neighbouring scenes in the same place share the id; do not jump back and forth.
+general; add another when the narration moves to another place or time (a cave long ago -> a village market -> a
+royal citadel; a street -> a cafe -> a launch stage), so a story that changes place does not keep one background. Neighbouring scenes in the same place share the id; do not jump back and forth.
 Answer with JSON only:
 {{"domain":"generic","locations":[{{"id":"cave","setting":"a quiet prehistoric cave entrance in a green valley",
 "sky":["#a8d0f0","#eef4f8"],"ground":"#9aa3b0"}}],"scenes":[{{"scene":0,"location":"cave",
