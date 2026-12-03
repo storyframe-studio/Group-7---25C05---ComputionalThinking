@@ -100,22 +100,22 @@ def test_every_motion_builds_visible_layers(motion):
 
 # ------------------------------------------------------------------ designer
 def test_designer_registers_caches_and_reuses(tmp_path):
-    ans = json.dumps({"designs": [{"name": "coffee cup", "motion": "steam", "ground": True, "svg": CUP},
-                                  {"name": "volcano", "motion": "steam", "svg": "<svg>bad"}]})
+    ans = json.dumps({"designs": [{"name": "moka pot", "motion": "steam", "ground": True, "svg": CUP},
+                                  {"name": "geyser", "motion": "steam", "svg": "<svg>bad"}]})
     llm = FakeLLM(ans)
-    res = design_objects(llm, ["Coffee cup", "volcano", "coffee cup"], "coffee", cache_dir=tmp_path)
-    assert res.keys == {"coffee cup": "x_coffee_cup"} and "x_coffee_cup" in OBJECTS
-    assert res.info["rejected"] and res.info["rejected"][0].startswith("volcano")
-    assert llm.calls == 1 and list(tmp_path.glob("*coffee_cup.json"))
-    again = design_objects(FakeLLM(AIError("down")), ["coffee cup"], cache_dir=tmp_path)
-    assert again.keys == {"coffee cup": "x_coffee_cup"} and again.info["cached"] == ["coffee cup"]
+    res = design_objects(llm, ["Moka pot", "geyser", "moka pot"], "coffee", cache_dir=tmp_path)
+    assert res.keys == {"moka pot": "x_moka_pot"} and "x_moka_pot" in OBJECTS
+    assert res.info["rejected"] and res.info["rejected"][0].startswith("geyser")
+    assert llm.calls == 1 and list(tmp_path.glob("*moka_pot.json"))
+    again = design_objects(FakeLLM(AIError("down")), ["moka pot"], cache_dir=tmp_path)
+    assert again.keys == {"moka pot": "x_moka_pot"} and again.info["cached"] == ["moka pot"]
 
 
 def test_designer_never_raises():
-    res = design_objects(FakeLLM(AIError("down")), ["guitar"])
+    res = design_objects(FakeLLM(AIError("down")), ["theremin"])
     assert res.keys == {} and res.info["notes"]
-    assert design_objects(FakeLLM("not json"), ["guitar"]).keys == {}
-    assert design_objects(None, ["guitar"]).keys == {}
+    assert design_objects(FakeLLM("not json"), ["theremin"]).keys == {}
+    assert design_objects(None, ["theremin"]).keys == {}
     assert clean_name("Guitar!") == "guitar" and clean_name("espresso  machine") == "espresso machine"
     assert clean_name("") == "" and clean_name("one two three four five") == ""
 
@@ -220,7 +220,7 @@ class RouterLLM:
         return "{}"
 
 
-def test_make_video_designs_new_objects_and_shows_them(tmp_path):
+def test_make_video_shows_library_pictures_without_asking_for_a_design(tmp_path):
     from modules.pipeline.sample_claims import get_sample_claims
     from modules.video.make_video import make_video
     from modules.video.voice import make_engine
@@ -231,9 +231,8 @@ def test_make_video_designs_new_objects_and_shows_them(tmp_path):
     res = make_video("Make a 90-second animated video about why people love electric guitars", get_sample_claims("sleep"),
                      "unused.mp4", engine=engine, voice=voice, render=False, director=llm, glyph_cache=tmp_path)
     assert res.ok, res.error
-    assert "designer" in llm.seen and llm.seen.count("designer") == 1
+    assert "designer" not in llm.seen
     rep = res.report
-    assert rep["object_picker"]["designer"]["designed"] == ["electric guitar"]
+    assert rep["object_picker"]["designer"]["library"] == ["electric guitar"]
     scenes = rep["visual_engine"]["scenes"]
-    assert sum("x_electric_guitar" in s["objects"] for s in scenes) >= len(scenes) // 2
-    assert list(tmp_path.glob("*electric_guitar.json"))
+    assert sum("x_om_guitar" in s["objects"] for s in scenes) >= len(scenes) // 2

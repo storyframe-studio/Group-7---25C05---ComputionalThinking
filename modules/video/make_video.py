@@ -274,12 +274,12 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                 if profile.domain == "generic" and pres.palette:      # unusual topic: colours of its own setting
                     palette = pres.palette
                     picker_info["palette_used"] = True
-                if pres.new:                          # objects the menu lacks: designed by the AI, drawn by code
+                if pres.new:                          # objects the menu lacks: library pictures, else left out
                     from modules.ai.object_designer import design_objects
                     if progress:
-                        progress(0.0, "AI designing new objects")
+                        progress(0.0, "Finding pictures for new objects")
                     names = [n for v in pres.new.values() for n, _ in v]
-                    dres = design_objects(director, names, request_text, cache_dir=glyph_cache or OUTPUT_DIR / "ai_cache" / "glyphs")
+                    dres = design_objects(None, names, request_text, cache_dir=glyph_cache or OUTPUT_DIR / "ai_cache" / "glyphs")
                     picker_info["designer"] = dres.info
                     for sid, items in pres.new.items():
                         extra = [(dres.keys[n], w) for n, w in items if n in dres.keys]
@@ -342,7 +342,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                         if crit.add_new:
                             from modules.ai.object_designer import design_objects
                             names = [n for v in crit.add_new.values() for n in v]
-                            cres = design_objects(director, names, request_text,
+                            cres = design_objects(None, names, request_text,
                                                   cache_dir=glyph_cache or OUTPUT_DIR / "ai_cache" / "glyphs")
                             critic_info["designer"] = cres.info
                             for sid, ns in crit.add_new.items():

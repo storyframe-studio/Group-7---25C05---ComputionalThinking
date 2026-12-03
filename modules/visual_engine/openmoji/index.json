@@ -1,0 +1,4706 @@
+{
+"1F301": {
+"motion": "bob",
+"names": [
+"foggy"
+]
+},
+"1F302": {
+"motion": "bob",
+"names": [
+"closed umbrella"
+]
+},
+"1F303": {
+"motion": "bob",
+"names": [
+"night with stars"
+]
+},
+"1F304": {
+"motion": "bob",
+"names": [
+"sunrise over mountains"
+]
+},
+"1F305": {
+"motion": "bob",
+"names": [
+"sunrise"
+]
+},
+"1F306": {
+"motion": "bob",
+"names": [
+"cityscape at dusk"
+]
+},
+"1F307": {
+"motion": "bob",
+"names": [
+"sunset"
+]
+},
+"1F308": {
+"motion": "bob",
+"names": [
+"rainbow"
+]
+},
+"1F309": {
+"motion": "grow",
+"names": [
+"bridge at night"
+]
+},
+"1F30A": {
+"motion": "bob",
+"names": [
+"water wave",
+"wave",
+"sea",
+"ocean"
+]
+},
+"1F30B": {
+"motion": "steam",
+"names": [
+"volcano",
+"eruption"
+]
+},
+"1F30C": {
+"motion": "bob",
+"names": [
+"milky way"
+]
+},
+"1F30E": {
+"motion": "bob",
+"names": [
+"globe showing americas"
+]
+},
+"1F30F": {
+"motion": "bob",
+"names": [
+"globe showing asia-australia"
+]
+},
+"1F310": {
+"motion": "bob",
+"names": [
+"globe with meridians"
+]
+},
+"1F311": {
+"motion": "bob",
+"names": [
+"new moon"
+]
+},
+"1F312": {
+"motion": "bob",
+"names": [
+"waxing crescent moon"
+]
+},
+"1F313": {
+"motion": "bob",
+"names": [
+"first quarter moon"
+]
+},
+"1F314": {
+"motion": "bob",
+"names": [
+"waxing gibbous moon"
+]
+},
+"1F315": {
+"motion": "glow",
+"names": [
+"full moon"
+]
+},
+"1F316": {
+"motion": "bob",
+"names": [
+"waning gibbous moon"
+]
+},
+"1F317": {
+"motion": "bob",
+"names": [
+"last quarter moon"
+]
+},
+"1F318": {
+"motion": "bob",
+"names": [
+"waning crescent moon"
+]
+},
+"1F319": {
+"motion": "glow",
+"names": [
+"crescent moon"
+]
+},
+"1F31F": {
+"motion": "glow",
+"names": [
+"glowing star"
+]
+},
+"1F320": {
+"motion": "fly",
+"names": [
+"shooting star"
+]
+},
+"1F321": {
+"motion": "bob",
+"names": [
+"thermometer"
+]
+},
+"1F324": {
+"motion": "bob",
+"names": [
+"sun behind small cloud"
+]
+},
+"1F325": {
+"motion": "bob",
+"names": [
+"sun behind large cloud"
+]
+},
+"1F326": {
+"motion": "bob",
+"names": [
+"sun behind rain cloud"
+]
+},
+"1F327": {
+"motion": "float",
+"names": [
+"cloud with rain"
+]
+},
+"1F328": {
+"motion": "float",
+"names": [
+"cloud with snow"
+]
+},
+"1F329": {
+"motion": "float",
+"names": [
+"cloud with lightning"
+]
+},
+"1F32A": {
+"motion": "bob",
+"names": [
+"tornado"
+]
+},
+"1F32B": {
+"motion": "bob",
+"names": [
+"fog"
+]
+},
+"1F32D": {
+"motion": "bob",
+"names": [
+"hot dog"
+]
+},
+"1F32E": {
+"motion": "bob",
+"names": [
+"taco"
+]
+},
+"1F32F": {
+"motion": "bob",
+"names": [
+"burrito"
+]
+},
+"1F330": {
+"motion": "bob",
+"names": [
+"chestnut"
+]
+},
+"1F331": {
+"motion": "grow",
+"names": [
+"seedling",
+"sprout"
+]
+},
+"1F332": {
+"motion": "swing",
+"names": [
+"evergreen tree",
+"pine tree"
+]
+},
+"1F333": {
+"motion": "swing",
+"names": [
+"deciduous tree",
+"tree",
+"oak tree"
+]
+},
+"1F334": {
+"motion": "swing",
+"names": [
+"palm tree"
+]
+},
+"1F335": {
+"motion": "bob",
+"names": [
+"cactus"
+]
+},
+"1F336": {
+"motion": "bob",
+"names": [
+"hot pepper"
+]
+},
+"1F337": {
+"motion": "swing",
+"names": [
+"tulip"
+]
+},
+"1F338": {
+"motion": "bob",
+"names": [
+"cherry blossom"
+]
+},
+"1F339": {
+"motion": "swing",
+"names": [
+"rose"
+]
+},
+"1F33A": {
+"motion": "bob",
+"names": [
+"hibiscus"
+]
+},
+"1F33B": {
+"motion": "swing",
+"names": [
+"sunflower"
+]
+},
+"1F33C": {
+"motion": "bob",
+"names": [
+"blossom"
+]
+},
+"1F33D": {
+"motion": "bob",
+"names": [
+"ear of corn"
+]
+},
+"1F33E": {
+"motion": "swing",
+"names": [
+"sheaf of rice",
+"rice",
+"rice plant",
+"wheat",
+"rice field",
+"paddy"
+]
+},
+"1F33F": {
+"motion": "swing",
+"names": [
+"herb"
+]
+},
+"1F340": {
+"motion": "bob",
+"names": [
+"four leaf clover"
+]
+},
+"1F341": {
+"motion": "bob",
+"names": [
+"maple leaf"
+]
+},
+"1F342": {
+"motion": "bob",
+"names": [
+"fallen leaf"
+]
+},
+"1F343": {
+"motion": "bob",
+"names": [
+"leaf fluttering in wind"
+]
+},
+"1F344": {
+"motion": "bob",
+"names": [
+"mushroom"
+]
+},
+"1F345": {
+"motion": "bob",
+"names": [
+"tomato"
+]
+},
+"1F346": {
+"motion": "bob",
+"names": [
+"eggplant"
+]
+},
+"1F347": {
+"motion": "bob",
+"names": [
+"grapes"
+]
+},
+"1F348": {
+"motion": "bob",
+"names": [
+"melon"
+]
+},
+"1F349": {
+"motion": "bob",
+"names": [
+"watermelon"
+]
+},
+"1F34A": {
+"motion": "bob",
+"names": [
+"tangerine"
+]
+},
+"1F34B": {
+"motion": "bob",
+"names": [
+"lemon"
+]
+},
+"1F34C": {
+"motion": "bob",
+"names": [
+"banana"
+]
+},
+"1F34D": {
+"motion": "bob",
+"names": [
+"pineapple"
+]
+},
+"1F34E": {
+"motion": "bob",
+"names": [
+"red apple"
+]
+},
+"1F34F": {
+"motion": "bob",
+"names": [
+"green apple"
+]
+},
+"1F350": {
+"motion": "bob",
+"names": [
+"pear"
+]
+},
+"1F351": {
+"motion": "bob",
+"names": [
+"peach"
+]
+},
+"1F352": {
+"motion": "bob",
+"names": [
+"cherries"
+]
+},
+"1F353": {
+"motion": "bob",
+"names": [
+"strawberry"
+]
+},
+"1F354": {
+"motion": "bob",
+"names": [
+"hamburger"
+]
+},
+"1F355": {
+"motion": "bob",
+"names": [
+"pizza"
+]
+},
+"1F356": {
+"motion": "bob",
+"names": [
+"meat on bone"
+]
+},
+"1F357": {
+"motion": "bob",
+"names": [
+"poultry leg"
+]
+},
+"1F358": {
+"motion": "bob",
+"names": [
+"rice cracker"
+]
+},
+"1F359": {
+"motion": "bob",
+"names": [
+"rice ball"
+]
+},
+"1F35A": {
+"motion": "steam",
+"names": [
+"cooked rice"
+]
+},
+"1F35B": {
+"motion": "bob",
+"names": [
+"curry rice"
+]
+},
+"1F35C": {
+"motion": "steam",
+"names": [
+"steaming bowl"
+]
+},
+"1F35D": {
+"motion": "bob",
+"names": [
+"spaghetti"
+]
+},
+"1F35E": {
+"motion": "bob",
+"names": [
+"bread"
+]
+},
+"1F35F": {
+"motion": "bob",
+"names": [
+"french fries"
+]
+},
+"1F360": {
+"motion": "bob",
+"names": [
+"roasted sweet potato"
+]
+},
+"1F363": {
+"motion": "bob",
+"names": [
+"sushi"
+]
+},
+"1F364": {
+"motion": "bob",
+"names": [
+"fried shrimp"
+]
+},
+"1F365": {
+"motion": "bob",
+"names": [
+"fish cake with swirl"
+]
+},
+"1F366": {
+"motion": "bob",
+"names": [
+"soft ice cream"
+]
+},
+"1F367": {
+"motion": "bob",
+"names": [
+"shaved ice"
+]
+},
+"1F368": {
+"motion": "bob",
+"names": [
+"ice cream"
+]
+},
+"1F369": {
+"motion": "bob",
+"names": [
+"doughnut"
+]
+},
+"1F36A": {
+"motion": "bob",
+"names": [
+"cookie"
+]
+},
+"1F36B": {
+"motion": "bob",
+"names": [
+"chocolate bar"
+]
+},
+"1F36C": {
+"motion": "bob",
+"names": [
+"candy"
+]
+},
+"1F36D": {
+"motion": "bob",
+"names": [
+"lollipop"
+]
+},
+"1F36E": {
+"motion": "bob",
+"names": [
+"custard"
+]
+},
+"1F36F": {
+"motion": "bob",
+"names": [
+"honey pot"
+]
+},
+"1F370": {
+"motion": "bob",
+"names": [
+"shortcake"
+]
+},
+"1F371": {
+"motion": "bob",
+"names": [
+"bento box"
+]
+},
+"1F372": {
+"motion": "steam",
+"names": [
+"pot of food"
+]
+},
+"1F373": {
+"motion": "bob",
+"names": [
+"cooking"
+]
+},
+"1F374": {
+"motion": "bob",
+"names": [
+"fork and knife"
+]
+},
+"1F375": {
+"motion": "bob",
+"names": [
+"teacup without handle"
+]
+},
+"1F377": {
+"motion": "bob",
+"names": [
+"wine glass"
+]
+},
+"1F378": {
+"motion": "bob",
+"names": [
+"cocktail glass"
+]
+},
+"1F379": {
+"motion": "bob",
+"names": [
+"tropical drink"
+]
+},
+"1F37A": {
+"motion": "bob",
+"names": [
+"beer mug"
+]
+},
+"1F37B": {
+"motion": "bob",
+"names": [
+"clinking beer mugs"
+]
+},
+"1F37C": {
+"motion": "bob",
+"names": [
+"baby bottle"
+]
+},
+"1F37D": {
+"motion": "bob",
+"names": [
+"fork and knife with plate"
+]
+},
+"1F37E": {
+"motion": "bob",
+"names": [
+"bottle with popping cork"
+]
+},
+"1F37F": {
+"motion": "bob",
+"names": [
+"popcorn"
+]
+},
+"1F380": {
+"motion": "bob",
+"names": [
+"ribbon"
+]
+},
+"1F381": {
+"motion": "sparkle",
+"names": [
+"wrapped gift",
+"gift",
+"present box"
+]
+},
+"1F382": {
+"motion": "bob",
+"names": [
+"birthday cake"
+]
+},
+"1F383": {
+"motion": "bob",
+"names": [
+"jack-o-lantern"
+]
+},
+"1F384": {
+"motion": "bob",
+"names": [
+"christmas tree"
+]
+},
+"1F386": {
+"motion": "bob",
+"names": [
+"fireworks"
+]
+},
+"1F387": {
+"motion": "bob",
+"names": [
+"sparkler"
+]
+},
+"1F388": {
+"motion": "float",
+"names": [
+"balloon"
+]
+},
+"1F389": {
+"motion": "bob",
+"names": [
+"party popper"
+]
+},
+"1F38A": {
+"motion": "bob",
+"names": [
+"confetti ball"
+]
+},
+"1F390": {
+"motion": "swing",
+"names": [
+"wind chime"
+]
+},
+"1F392": {
+"motion": "bob",
+"names": [
+"backpack"
+]
+},
+"1F393": {
+"motion": "bob",
+"names": [
+"graduation cap"
+]
+},
+"1F396": {
+"motion": "bob",
+"names": [
+"military medal"
+]
+},
+"1F397": {
+"motion": "bob",
+"names": [
+"reminder ribbon"
+]
+},
+"1F399": {
+"motion": "bob",
+"names": [
+"studio microphone"
+]
+},
+"1F39A": {
+"motion": "bob",
+"names": [
+"level slider"
+]
+},
+"1F39B": {
+"motion": "bob",
+"names": [
+"control knobs"
+]
+},
+"1F39E": {
+"motion": "bob",
+"names": [
+"film frames"
+]
+},
+"1F39F": {
+"motion": "bob",
+"names": [
+"admission tickets"
+]
+},
+"1F3A0": {
+"motion": "bob",
+"names": [
+"carousel horse"
+]
+},
+"1F3A1": {
+"motion": "spin",
+"names": [
+"ferris wheel"
+]
+},
+"1F3A2": {
+"motion": "bob",
+"names": [
+"roller coaster"
+]
+},
+"1F3A3": {
+"motion": "bob",
+"names": [
+"fishing pole"
+]
+},
+"1F3A4": {
+"motion": "bob",
+"names": [
+"microphone"
+]
+},
+"1F3A5": {
+"motion": "bob",
+"names": [
+"movie camera",
+"film camera"
+]
+},
+"1F3A7": {
+"motion": "bob",
+"names": [
+"headphone"
+]
+},
+"1F3A8": {
+"motion": "bob",
+"names": [
+"artist palette",
+"palette",
+"painting"
+]
+},
+"1F3A9": {
+"motion": "bob",
+"names": [
+"top hat",
+"hat"
+]
+},
+"1F3AA": {
+"motion": "bob",
+"names": [
+"circus tent"
+]
+},
+"1F3AB": {
+"motion": "bob",
+"names": [
+"ticket"
+]
+},
+"1F3AC": {
+"motion": "bob",
+"names": [
+"clapper board"
+]
+},
+"1F3AD": {
+"motion": "bob",
+"names": [
+"performing arts"
+]
+},
+"1F3AE": {
+"motion": "bob",
+"names": [
+"video game"
+]
+},
+"1F3AF": {
+"motion": "bob",
+"names": [
+"bullseye"
+]
+},
+"1F3B1": {
+"motion": "bob",
+"names": [
+"pool 8 ball"
+]
+},
+"1F3B2": {
+"motion": "bob",
+"names": [
+"game die"
+]
+},
+"1F3B3": {
+"motion": "bob",
+"names": [
+"bowling"
+]
+},
+"1F3B4": {
+"motion": "bob",
+"names": [
+"flower playing cards"
+]
+},
+"1F3B5": {
+"motion": "bob",
+"names": [
+"musical note"
+]
+},
+"1F3B6": {
+"motion": "float",
+"names": [
+"musical notes"
+]
+},
+"1F3B7": {
+"motion": "bob",
+"names": [
+"saxophone"
+]
+},
+"1F3B8": {
+"motion": "bob",
+"names": [
+"guitar",
+"electric guitar"
+]
+},
+"1F3B9": {
+"motion": "bob",
+"names": [
+"musical keyboard"
+]
+},
+"1F3BA": {
+"motion": "bob",
+"names": [
+"trumpet"
+]
+},
+"1F3BB": {
+"motion": "bob",
+"names": [
+"violin"
+]
+},
+"1F3BC": {
+"motion": "bob",
+"names": [
+"musical score"
+]
+},
+"1F3BD": {
+"motion": "bob",
+"names": [
+"running shirt"
+]
+},
+"1F3BE": {
+"motion": "bob",
+"names": [
+"tennis"
+]
+},
+"1F3BF": {
+"motion": "bob",
+"names": [
+"skis"
+]
+},
+"1F3C0": {
+"motion": "bob",
+"names": [
+"basketball"
+]
+},
+"1F3C5": {
+"motion": "bob",
+"names": [
+"sports medal",
+"medal"
+]
+},
+"1F3C6": {
+"motion": "sparkle",
+"names": [
+"trophy",
+"cup trophy"
+]
+},
+"1F3C8": {
+"motion": "bob",
+"names": [
+"american football"
+]
+},
+"1F3C9": {
+"motion": "bob",
+"names": [
+"rugby football"
+]
+},
+"1F3CD": {
+"motion": "drive",
+"names": [
+"motorcycle"
+]
+},
+"1F3CE": {
+"motion": "drive",
+"names": [
+"racing car",
+"race car",
+"formula car"
+]
+},
+"1F3CF": {
+"motion": "bob",
+"names": [
+"cricket game"
+]
+},
+"1F3D0": {
+"motion": "bob",
+"names": [
+"volleyball"
+]
+},
+"1F3D1": {
+"motion": "bob",
+"names": [
+"field hockey"
+]
+},
+"1F3D2": {
+"motion": "bob",
+"names": [
+"ice hockey"
+]
+},
+"1F3D3": {
+"motion": "bob",
+"names": [
+"ping pong"
+]
+},
+"1F3D4": {
+"motion": "bob",
+"names": [
+"snow-capped mountain",
+"snowy mountain"
+]
+},
+"1F3D5": {
+"motion": "bob",
+"names": [
+"camping"
+]
+},
+"1F3D6": {
+"motion": "bob",
+"names": [
+"beach with umbrella"
+]
+},
+"1F3D7": {
+"motion": "grow",
+"names": [
+"building construction"
+]
+},
+"1F3D8": {
+"motion": "grow",
+"names": [
+"houses",
+"village"
+]
+},
+"1F3D9": {
+"motion": "grow",
+"names": [
+"cityscape",
+"city",
+"skyline"
+]
+},
+"1F3DA": {
+"motion": "bob",
+"names": [
+"derelict house"
+]
+},
+"1F3DB": {
+"motion": "grow",
+"names": [
+"classical building",
+"museum",
+"government building",
+"parliament",
+"palace"
+]
+},
+"1F3DC": {
+"motion": "bob",
+"names": [
+"desert"
+]
+},
+"1F3DD": {
+"motion": "bob",
+"names": [
+"desert island"
+]
+},
+"1F3DE": {
+"motion": "bob",
+"names": [
+"national park"
+]
+},
+"1F3DF": {
+"motion": "grow",
+"names": [
+"stadium"
+]
+},
+"1F3E0": {
+"motion": "grow",
+"names": [
+"house"
+]
+},
+"1F3E1": {
+"motion": "bob",
+"names": [
+"house with garden"
+]
+},
+"1F3E2": {
+"motion": "grow",
+"names": [
+"office building",
+"skyscraper",
+"office",
+"headquarters",
+"company building"
+]
+},
+"1F3E4": {
+"motion": "bob",
+"names": [
+"post office"
+]
+},
+"1F3E5": {
+"motion": "grow",
+"names": [
+"hospital",
+"clinic"
+]
+},
+"1F3E6": {
+"motion": "grow",
+"names": [
+"bank",
+"bank building"
+]
+},
+"1F3E8": {
+"motion": "grow",
+"names": [
+"hotel"
+]
+},
+"1F3EA": {
+"motion": "bob",
+"names": [
+"convenience store"
+]
+},
+"1F3EB": {
+"motion": "grow",
+"names": [
+"school",
+"school building"
+]
+},
+"1F3EC": {
+"motion": "bob",
+"names": [
+"department store"
+]
+},
+"1F3ED": {
+"motion": "grow",
+"names": [
+"factory",
+"workshop",
+"plant factory",
+"car factory",
+"assembly plant"
+]
+},
+"1F3EE": {
+"motion": "glow",
+"names": [
+"red paper lantern"
+]
+},
+"1F3F0": {
+"motion": "grow",
+"names": [
+"castle",
+"fortress",
+"citadel",
+"fort"
+]
+},
+"1F3F5": {
+"motion": "bob",
+"names": [
+"rosette"
+]
+},
+"1F3F7": {
+"motion": "bob",
+"names": [
+"label"
+]
+},
+"1F3F8": {
+"motion": "bob",
+"names": [
+"badminton"
+]
+},
+"1F3F9": {
+"motion": "bob",
+"names": [
+"bow and arrow",
+"bow",
+"arrow",
+"crossbow",
+"bow arrow"
+]
+},
+"1F3FA": {
+"motion": "bob",
+"names": [
+"amphora",
+"clay amphora"
+]
+},
+"1F400": {
+"motion": "bob",
+"names": [
+"rat"
+]
+},
+"1F401": {
+"motion": "bob",
+"names": [
+"mouse"
+]
+},
+"1F402": {
+"motion": "bob",
+"names": [
+"ox"
+]
+},
+"1F403": {
+"motion": "bob",
+"names": [
+"water buffalo"
+]
+},
+"1F404": {
+"motion": "bob",
+"names": [
+"cow"
+]
+},
+"1F405": {
+"motion": "bob",
+"names": [
+"tiger"
+]
+},
+"1F406": {
+"motion": "bob",
+"names": [
+"leopard"
+]
+},
+"1F407": {
+"motion": "bob",
+"names": [
+"rabbit"
+]
+},
+"1F408": {
+"motion": "bob",
+"names": [
+"cat"
+]
+},
+"1F409": {
+"motion": "bob",
+"names": [
+"dragon",
+"vietnamese dragon"
+]
+},
+"1F40A": {
+"motion": "bob",
+"names": [
+"crocodile"
+]
+},
+"1F40B": {
+"motion": "bob",
+"names": [
+"whale"
+]
+},
+"1F40C": {
+"motion": "bob",
+"names": [
+"snail"
+]
+},
+"1F40D": {
+"motion": "bob",
+"names": [
+"snake"
+]
+},
+"1F40E": {
+"motion": "bob",
+"names": [
+"horse"
+]
+},
+"1F40F": {
+"motion": "bob",
+"names": [
+"ram"
+]
+},
+"1F410": {
+"motion": "bob",
+"names": [
+"goat"
+]
+},
+"1F411": {
+"motion": "bob",
+"names": [
+"ewe"
+]
+},
+"1F412": {
+"motion": "bob",
+"names": [
+"monkey"
+]
+},
+"1F413": {
+"motion": "bob",
+"names": [
+"rooster"
+]
+},
+"1F414": {
+"motion": "bob",
+"names": [
+"chicken"
+]
+},
+"1F415": {
+"motion": "bob",
+"names": [
+"dog"
+]
+},
+"1F416": {
+"motion": "bob",
+"names": [
+"pig"
+]
+},
+"1F417": {
+"motion": "bob",
+"names": [
+"boar"
+]
+},
+"1F418": {
+"motion": "bob",
+"names": [
+"elephant"
+]
+},
+"1F419": {
+"motion": "bob",
+"names": [
+"octopus"
+]
+},
+"1F41A": {
+"motion": "bob",
+"names": [
+"spiral shell"
+]
+},
+"1F41B": {
+"motion": "bob",
+"names": [
+"bug"
+]
+},
+"1F41C": {
+"motion": "bob",
+"names": [
+"ant"
+]
+},
+"1F41D": {
+"motion": "fly",
+"names": [
+"honeybee",
+"bee"
+]
+},
+"1F41E": {
+"motion": "bob",
+"names": [
+"lady beetle"
+]
+},
+"1F41F": {
+"motion": "bob",
+"names": [
+"fish"
+]
+},
+"1F420": {
+"motion": "bob",
+"names": [
+"tropical fish"
+]
+},
+"1F421": {
+"motion": "bob",
+"names": [
+"blowfish"
+]
+},
+"1F422": {
+"motion": "bob",
+"names": [
+"turtle"
+]
+},
+"1F423": {
+"motion": "bob",
+"names": [
+"hatching chick"
+]
+},
+"1F424": {
+"motion": "bob",
+"names": [
+"baby chick"
+]
+},
+"1F425": {
+"motion": "bob",
+"names": [
+"front-facing baby chick"
+]
+},
+"1F426": {
+"motion": "fly",
+"names": [
+"bird"
+]
+},
+"1F427": {
+"motion": "bob",
+"names": [
+"penguin"
+]
+},
+"1F428": {
+"motion": "bob",
+"names": [
+"koala"
+]
+},
+"1F429": {
+"motion": "bob",
+"names": [
+"poodle"
+]
+},
+"1F42A": {
+"motion": "bob",
+"names": [
+"camel"
+]
+},
+"1F42B": {
+"motion": "bob",
+"names": [
+"two-hump camel"
+]
+},
+"1F42C": {
+"motion": "bob",
+"names": [
+"dolphin"
+]
+},
+"1F433": {
+"motion": "bob",
+"names": [
+"spouting whale"
+]
+},
+"1F438": {
+"motion": "bob",
+"names": [
+"frog"
+]
+},
+"1F439": {
+"motion": "bob",
+"names": [
+"hamster"
+]
+},
+"1F43A": {
+"motion": "bob",
+"names": [
+"wolf"
+]
+},
+"1F43B": {
+"motion": "bob",
+"names": [
+"bear"
+]
+},
+"1F43C": {
+"motion": "bob",
+"names": [
+"panda"
+]
+},
+"1F43E": {
+"motion": "bob",
+"names": [
+"paw prints"
+]
+},
+"1F43F": {
+"motion": "bob",
+"names": [
+"chipmunk"
+]
+},
+"1F451": {
+"motion": "sparkle",
+"names": [
+"crown",
+"royal crown",
+"king crown"
+]
+},
+"1F453": {
+"motion": "bob",
+"names": [
+"glasses"
+]
+},
+"1F454": {
+"motion": "bob",
+"names": [
+"necktie"
+]
+},
+"1F455": {
+"motion": "bob",
+"names": [
+"t-shirt",
+"shirt"
+]
+},
+"1F456": {
+"motion": "bob",
+"names": [
+"jeans"
+]
+},
+"1F457": {
+"motion": "bob",
+"names": [
+"dress"
+]
+},
+"1F458": {
+"motion": "bob",
+"names": [
+"kimono"
+]
+},
+"1F45B": {
+"motion": "bob",
+"names": [
+"purse"
+]
+},
+"1F45C": {
+"motion": "bob",
+"names": [
+"handbag"
+]
+},
+"1F45D": {
+"motion": "bob",
+"names": [
+"clutch bag"
+]
+},
+"1F45F": {
+"motion": "bob",
+"names": [
+"running shoe",
+"shoe",
+"sneaker"
+]
+},
+"1F460": {
+"motion": "bob",
+"names": [
+"high-heeled shoe"
+]
+},
+"1F484": {
+"motion": "bob",
+"names": [
+"lipstick"
+]
+},
+"1F488": {
+"motion": "bob",
+"names": [
+"barber pole"
+]
+},
+"1F489": {
+"motion": "bob",
+"names": [
+"syringe"
+]
+},
+"1F48A": {
+"motion": "bob",
+"names": [
+"pill"
+]
+},
+"1F48D": {
+"motion": "sparkle",
+"names": [
+"ring"
+]
+},
+"1F48E": {
+"motion": "sparkle",
+"names": [
+"gem stone"
+]
+},
+"1F490": {
+"motion": "bob",
+"names": [
+"bouquet"
+]
+},
+"1F492": {
+"motion": "bob",
+"names": [
+"wedding"
+]
+},
+"1F4A1": {
+"motion": "glow",
+"names": [
+"light bulb",
+"bulb",
+"lamp"
+]
+},
+"1F4A7": {
+"motion": "float",
+"names": [
+"droplet"
+]
+},
+"1F4AE": {
+"motion": "bob",
+"names": [
+"white flower"
+]
+},
+"1F4B0": {
+"motion": "bob",
+"names": [
+"money bag",
+"savings",
+"fund"
+]
+},
+"1F4B3": {
+"motion": "bob",
+"names": [
+"credit card"
+]
+},
+"1F4B5": {
+"motion": "bob",
+"names": [
+"dollar banknote",
+"banknote",
+"cash",
+"paper money"
+]
+},
+"1F4B8": {
+"motion": "bob",
+"names": [
+"money with wings"
+]
+},
+"1F4BA": {
+"motion": "bob",
+"names": [
+"seat"
+]
+},
+"1F4BB": {
+"motion": "bob",
+"names": [
+"laptop",
+"computer"
+]
+},
+"1F4BC": {
+"motion": "bob",
+"names": [
+"briefcase"
+]
+},
+"1F4BE": {
+"motion": "bob",
+"names": [
+"floppy disk"
+]
+},
+"1F4BF": {
+"motion": "spin",
+"names": [
+"optical disk"
+]
+},
+"1F4C1": {
+"motion": "bob",
+"names": [
+"file folder"
+]
+},
+"1F4C2": {
+"motion": "bob",
+"names": [
+"open file folder"
+]
+},
+"1F4C3": {
+"motion": "bob",
+"names": [
+"page with curl"
+]
+},
+"1F4C4": {
+"motion": "bob",
+"names": [
+"page facing up"
+]
+},
+"1F4C5": {
+"motion": "bob",
+"names": [
+"calendar"
+]
+},
+"1F4C6": {
+"motion": "bob",
+"names": [
+"tear-off calendar"
+]
+},
+"1F4C7": {
+"motion": "bob",
+"names": [
+"card index"
+]
+},
+"1F4C8": {
+"motion": "bob",
+"names": [
+"chart increasing"
+]
+},
+"1F4C9": {
+"motion": "bob",
+"names": [
+"chart decreasing"
+]
+},
+"1F4CA": {
+"motion": "bob",
+"names": [
+"bar chart"
+]
+},
+"1F4CB": {
+"motion": "bob",
+"names": [
+"clipboard"
+]
+},
+"1F4CC": {
+"motion": "bob",
+"names": [
+"pushpin"
+]
+},
+"1F4CD": {
+"motion": "bob",
+"names": [
+"round pushpin"
+]
+},
+"1F4CF": {
+"motion": "bob",
+"names": [
+"straight ruler"
+]
+},
+"1F4D0": {
+"motion": "bob",
+"names": [
+"triangular ruler"
+]
+},
+"1F4D1": {
+"motion": "bob",
+"names": [
+"bookmark tabs"
+]
+},
+"1F4D2": {
+"motion": "bob",
+"names": [
+"ledger"
+]
+},
+"1F4D3": {
+"motion": "bob",
+"names": [
+"notebook"
+]
+},
+"1F4D4": {
+"motion": "bob",
+"names": [
+"notebook with decorative cover"
+]
+},
+"1F4D5": {
+"motion": "bob",
+"names": [
+"closed book"
+]
+},
+"1F4D6": {
+"motion": "bob",
+"names": [
+"open book",
+"book"
+]
+},
+"1F4D7": {
+"motion": "bob",
+"names": [
+"green book"
+]
+},
+"1F4D8": {
+"motion": "bob",
+"names": [
+"blue book"
+]
+},
+"1F4D9": {
+"motion": "bob",
+"names": [
+"orange book"
+]
+},
+"1F4DA": {
+"motion": "bob",
+"names": [
+"books"
+]
+},
+"1F4DC": {
+"motion": "bob",
+"names": [
+"scroll",
+"document scroll",
+"ancient scroll",
+"manuscript"
+]
+},
+"1F4DD": {
+"motion": "bob",
+"names": [
+"memo"
+]
+},
+"1F4DE": {
+"motion": "bob",
+"names": [
+"telephone receiver"
+]
+},
+"1F4E1": {
+"motion": "bob",
+"names": [
+"satellite antenna"
+]
+},
+"1F4E2": {
+"motion": "bob",
+"names": [
+"loudspeaker"
+]
+},
+"1F4E3": {
+"motion": "bob",
+"names": [
+"megaphone"
+]
+},
+"1F4E4": {
+"motion": "bob",
+"names": [
+"outbox tray"
+]
+},
+"1F4E5": {
+"motion": "bob",
+"names": [
+"inbox tray"
+]
+},
+"1F4E6": {
+"motion": "bob",
+"names": [
+"package",
+"box",
+"parcel"
+]
+},
+"1F4E7": {
+"motion": "bob",
+"names": [
+"e-mail"
+]
+},
+"1F4E8": {
+"motion": "bob",
+"names": [
+"incoming envelope"
+]
+},
+"1F4E9": {
+"motion": "bob",
+"names": [
+"envelope with arrow"
+]
+},
+"1F4EA": {
+"motion": "bob",
+"names": [
+"closed mailbox with lowered flag"
+]
+},
+"1F4EB": {
+"motion": "bob",
+"names": [
+"closed mailbox with raised flag"
+]
+},
+"1F4EC": {
+"motion": "bob",
+"names": [
+"open mailbox with raised flag"
+]
+},
+"1F4ED": {
+"motion": "bob",
+"names": [
+"open mailbox with lowered flag"
+]
+},
+"1F4EE": {
+"motion": "bob",
+"names": [
+"postbox"
+]
+},
+"1F4EF": {
+"motion": "bob",
+"names": [
+"postal horn"
+]
+},
+"1F4F0": {
+"motion": "bob",
+"names": [
+"newspaper",
+"news"
+]
+},
+"1F4F1": {
+"motion": "bob",
+"names": [
+"mobile phone",
+"phone",
+"smartphone"
+]
+},
+"1F4F2": {
+"motion": "bob",
+"names": [
+"mobile phone with arrow"
+]
+},
+"1F4F7": {
+"motion": "bob",
+"names": [
+"camera"
+]
+},
+"1F4F8": {
+"motion": "bob",
+"names": [
+"camera with flash"
+]
+},
+"1F4F9": {
+"motion": "bob",
+"names": [
+"video camera"
+]
+},
+"1F4FA": {
+"motion": "bob",
+"names": [
+"television",
+"tv"
+]
+},
+"1F4FB": {
+"motion": "bob",
+"names": [
+"radio"
+]
+},
+"1F4FD": {
+"motion": "bob",
+"names": [
+"film projector"
+]
+},
+"1F4FF": {
+"motion": "bob",
+"names": [
+"prayer beads"
+]
+},
+"1F507": {
+"motion": "bob",
+"names": [
+"muted speaker"
+]
+},
+"1F508": {
+"motion": "bob",
+"names": [
+"speaker low volume"
+]
+},
+"1F509": {
+"motion": "bob",
+"names": [
+"speaker medium volume"
+]
+},
+"1F50A": {
+"motion": "bob",
+"names": [
+"speaker high volume"
+]
+},
+"1F50B": {
+"motion": "bob",
+"names": [
+"battery"
+]
+},
+"1F50C": {
+"motion": "bob",
+"names": [
+"electric plug"
+]
+},
+"1F50D": {
+"motion": "bob",
+"names": [
+"magnifying glass tilted left",
+"magnifying glass",
+"magnifier"
+]
+},
+"1F50E": {
+"motion": "bob",
+"names": [
+"magnifying glass tilted right"
+]
+},
+"1F50F": {
+"motion": "bob",
+"names": [
+"locked with pen"
+]
+},
+"1F510": {
+"motion": "bob",
+"names": [
+"locked with key"
+]
+},
+"1F511": {
+"motion": "bob",
+"names": [
+"key"
+]
+},
+"1F512": {
+"motion": "bob",
+"names": [
+"locked"
+]
+},
+"1F513": {
+"motion": "bob",
+"names": [
+"unlocked"
+]
+},
+"1F514": {
+"motion": "swing",
+"names": [
+"bell"
+]
+},
+"1F516": {
+"motion": "bob",
+"names": [
+"bookmark"
+]
+},
+"1F517": {
+"motion": "bob",
+"names": [
+"link"
+]
+},
+"1F525": {
+"motion": "bob",
+"names": [
+"fire"
+]
+},
+"1F526": {
+"motion": "bob",
+"names": [
+"flashlight"
+]
+},
+"1F527": {
+"motion": "bob",
+"names": [
+"wrench"
+]
+},
+"1F528": {
+"motion": "bob",
+"names": [
+"hammer"
+]
+},
+"1F529": {
+"motion": "bob",
+"names": [
+"nut and bolt",
+"bolt",
+"screw"
+]
+},
+"1F52A": {
+"motion": "bob",
+"names": [
+"kitchen knife"
+]
+},
+"1F52C": {
+"motion": "bob",
+"names": [
+"microscope"
+]
+},
+"1F52D": {
+"motion": "bob",
+"names": [
+"telescope"
+]
+},
+"1F52E": {
+"motion": "glow",
+"names": [
+"crystal ball"
+]
+},
+"1F54A": {
+"motion": "fly",
+"names": [
+"dove"
+]
+},
+"1F54C": {
+"motion": "grow",
+"names": [
+"mosque"
+]
+},
+"1F54D": {
+"motion": "bob",
+"names": [
+"synagogue"
+]
+},
+"1F56F": {
+"motion": "glow",
+"names": [
+"candle"
+]
+},
+"1F570": {
+"motion": "bob",
+"names": [
+"mantelpiece clock"
+]
+},
+"1F576": {
+"motion": "bob",
+"names": [
+"sunglasses"
+]
+},
+"1F577": {
+"motion": "bob",
+"names": [
+"spider"
+]
+},
+"1F578": {
+"motion": "bob",
+"names": [
+"spider web"
+]
+},
+"1F579": {
+"motion": "bob",
+"names": [
+"joystick"
+]
+},
+"1F587": {
+"motion": "bob",
+"names": [
+"linked paperclips"
+]
+},
+"1F58A": {
+"motion": "bob",
+"names": [
+"pen"
+]
+},
+"1F58B": {
+"motion": "bob",
+"names": [
+"fountain pen"
+]
+},
+"1F58C": {
+"motion": "bob",
+"names": [
+"paintbrush"
+]
+},
+"1F58D": {
+"motion": "bob",
+"names": [
+"crayon"
+]
+},
+"1F5A5": {
+"motion": "bob",
+"names": [
+"desktop computer"
+]
+},
+"1F5A8": {
+"motion": "bob",
+"names": [
+"printer"
+]
+},
+"1F5B1": {
+"motion": "bob",
+"names": [
+"computer mouse"
+]
+},
+"1F5B2": {
+"motion": "bob",
+"names": [
+"trackball"
+]
+},
+"1F5BC": {
+"motion": "bob",
+"names": [
+"framed picture"
+]
+},
+"1F5C2": {
+"motion": "bob",
+"names": [
+"card index dividers"
+]
+},
+"1F5C3": {
+"motion": "bob",
+"names": [
+"card file box"
+]
+},
+"1F5C4": {
+"motion": "bob",
+"names": [
+"file cabinet"
+]
+},
+"1F5D1": {
+"motion": "bob",
+"names": [
+"wastebasket"
+]
+},
+"1F5D2": {
+"motion": "bob",
+"names": [
+"spiral notepad"
+]
+},
+"1F5D3": {
+"motion": "bob",
+"names": [
+"spiral calendar"
+]
+},
+"1F5DC": {
+"motion": "bob",
+"names": [
+"clamp"
+]
+},
+"1F5DD": {
+"motion": "bob",
+"names": [
+"old key",
+"antique key"
+]
+},
+"1F5DE": {
+"motion": "bob",
+"names": [
+"rolled-up newspaper"
+]
+},
+"1F5E1": {
+"motion": "bob",
+"names": [
+"dagger",
+"knife blade"
+]
+},
+"1F5F3": {
+"motion": "bob",
+"names": [
+"ballot box with ballot",
+"ballot box",
+"vote"
+]
+},
+"1F5FA": {
+"motion": "bob",
+"names": [
+"world map",
+"map"
+]
+},
+"1F5FB": {
+"motion": "bob",
+"names": [
+"mount fuji"
+]
+},
+"1F5FC": {
+"motion": "bob",
+"names": [
+"tokyo tower"
+]
+},
+"1F5FD": {
+"motion": "bob",
+"names": [
+"statue of liberty"
+]
+},
+"1F5FE": {
+"motion": "bob",
+"names": [
+"map of japan"
+]
+},
+"1F680": {
+"motion": "fly",
+"names": [
+"rocket"
+]
+},
+"1F681": {
+"motion": "fly",
+"names": [
+"helicopter"
+]
+},
+"1F682": {
+"motion": "drive",
+"names": [
+"locomotive",
+"steam train",
+"steam engine"
+]
+},
+"1F683": {
+"motion": "bob",
+"names": [
+"railway car"
+]
+},
+"1F684": {
+"motion": "drive",
+"names": [
+"high-speed train"
+]
+},
+"1F685": {
+"motion": "drive",
+"names": [
+"bullet train"
+]
+},
+"1F686": {
+"motion": "drive",
+"names": [
+"train",
+"railway train"
+]
+},
+"1F687": {
+"motion": "drive",
+"names": [
+"metro"
+]
+},
+"1F688": {
+"motion": "bob",
+"names": [
+"light rail"
+]
+},
+"1F689": {
+"motion": "bob",
+"names": [
+"station"
+]
+},
+"1F68A": {
+"motion": "drive",
+"names": [
+"tram"
+]
+},
+"1F68B": {
+"motion": "bob",
+"names": [
+"tram car"
+]
+},
+"1F68C": {
+"motion": "drive",
+"names": [
+"bus"
+]
+},
+"1F68D": {
+"motion": "bob",
+"names": [
+"oncoming bus"
+]
+},
+"1F68E": {
+"motion": "drive",
+"names": [
+"trolleybus"
+]
+},
+"1F68F": {
+"motion": "bob",
+"names": [
+"bus stop"
+]
+},
+"1F690": {
+"motion": "drive",
+"names": [
+"minibus"
+]
+},
+"1F691": {
+"motion": "drive",
+"names": [
+"ambulance"
+]
+},
+"1F692": {
+"motion": "drive",
+"names": [
+"fire engine"
+]
+},
+"1F693": {
+"motion": "drive",
+"names": [
+"police car"
+]
+},
+"1F694": {
+"motion": "bob",
+"names": [
+"oncoming police car"
+]
+},
+"1F695": {
+"motion": "drive",
+"names": [
+"taxi"
+]
+},
+"1F696": {
+"motion": "bob",
+"names": [
+"oncoming taxi"
+]
+},
+"1F697": {
+"motion": "drive",
+"names": [
+"automobile",
+"car",
+"sedan"
+]
+},
+"1F698": {
+"motion": "drive",
+"names": [
+"oncoming automobile"
+]
+},
+"1F699": {
+"motion": "drive",
+"names": [
+"sport utility vehicle"
+]
+},
+"1F69A": {
+"motion": "drive",
+"names": [
+"delivery truck",
+"truck",
+"lorry"
+]
+},
+"1F69B": {
+"motion": "drive",
+"names": [
+"articulated lorry"
+]
+},
+"1F69C": {
+"motion": "drive",
+"names": [
+"tractor"
+]
+},
+"1F69D": {
+"motion": "bob",
+"names": [
+"monorail"
+]
+},
+"1F69E": {
+"motion": "bob",
+"names": [
+"mountain railway"
+]
+},
+"1F69F": {
+"motion": "bob",
+"names": [
+"suspension railway"
+]
+},
+"1F6A0": {
+"motion": "bob",
+"names": [
+"mountain cableway"
+]
+},
+"1F6A1": {
+"motion": "bob",
+"names": [
+"aerial tramway"
+]
+},
+"1F6A2": {
+"motion": "bob",
+"names": [
+"ship",
+"cargo ship",
+"vessel"
+]
+},
+"1F6A4": {
+"motion": "bob",
+"names": [
+"speedboat"
+]
+},
+"1F6A5": {
+"motion": "bob",
+"names": [
+"horizontal traffic light"
+]
+},
+"1F6A6": {
+"motion": "bob",
+"names": [
+"vertical traffic light"
+]
+},
+"1F6A7": {
+"motion": "bob",
+"names": [
+"construction"
+]
+},
+"1F6A8": {
+"motion": "bob",
+"names": [
+"police car light"
+]
+},
+"1F6AA": {
+"motion": "bob",
+"names": [
+"door"
+]
+},
+"1F6B2": {
+"motion": "drive",
+"names": [
+"bicycle"
+]
+},
+"1F6BD": {
+"motion": "bob",
+"names": [
+"toilet"
+]
+},
+"1F6BF": {
+"motion": "bob",
+"names": [
+"shower"
+]
+},
+"1F6C1": {
+"motion": "bob",
+"names": [
+"bathtub"
+]
+},
+"1F6CB": {
+"motion": "bob",
+"names": [
+"couch and lamp"
+]
+},
+"1F6CD": {
+"motion": "bob",
+"names": [
+"shopping bags"
+]
+},
+"1F6CE": {
+"motion": "bob",
+"names": [
+"bellhop bell"
+]
+},
+"1F6CF": {
+"motion": "bob",
+"names": [
+"bed"
+]
+},
+"1F6D1": {
+"motion": "bob",
+"names": [
+"stop sign"
+]
+},
+"1F6D2": {
+"motion": "bob",
+"names": [
+"shopping cart",
+"cart",
+"trolley"
+]
+},
+"1F6D5": {
+"motion": "grow",
+"names": [
+"hindu temple"
+]
+},
+"1F6D6": {
+"motion": "grow",
+"names": [
+"hut",
+"wooden house",
+"stilt house",
+"thatched house",
+"village hut"
+]
+},
+"1F6D7": {
+"motion": "bob",
+"names": [
+"elevator"
+]
+},
+"1F6D8": {
+"motion": "bob",
+"names": [
+"landslide"
+]
+},
+"1F6DD": {
+"motion": "bob",
+"names": [
+"playground slide"
+]
+},
+"1F6DE": {
+"motion": "spin",
+"names": [
+"wheel",
+"tire",
+"tyre",
+"car wheel"
+]
+},
+"1F6DF": {
+"motion": "bob",
+"names": [
+"ring buoy"
+]
+},
+"1F6E0": {
+"motion": "bob",
+"names": [
+"hammer and wrench",
+"tools",
+"tool set"
+]
+},
+"1F6E1": {
+"motion": "bob",
+"names": [
+"shield"
+]
+},
+"1F6E2": {
+"motion": "bob",
+"names": [
+"oil drum"
+]
+},
+"1F6E3": {
+"motion": "bob",
+"names": [
+"motorway"
+]
+},
+"1F6E4": {
+"motion": "bob",
+"names": [
+"railway track"
+]
+},
+"1F6E5": {
+"motion": "bob",
+"names": [
+"motor boat"
+]
+},
+"1F6E9": {
+"motion": "fly",
+"names": [
+"small airplane"
+]
+},
+"1F6EB": {
+"motion": "bob",
+"names": [
+"airplane departure"
+]
+},
+"1F6EC": {
+"motion": "bob",
+"names": [
+"airplane arrival"
+]
+},
+"1F6F0": {
+"motion": "float",
+"names": [
+"satellite",
+"space satellite"
+]
+},
+"1F6F3": {
+"motion": "bob",
+"names": [
+"passenger ship"
+]
+},
+"1F6F4": {
+"motion": "bob",
+"names": [
+"kick scooter"
+]
+},
+"1F6F5": {
+"motion": "drive",
+"names": [
+"motor scooter"
+]
+},
+"1F6F6": {
+"motion": "bob",
+"names": [
+"canoe",
+"wooden boat",
+"raft"
+]
+},
+"1F6F7": {
+"motion": "bob",
+"names": [
+"sled"
+]
+},
+"1F6F8": {
+"motion": "fly",
+"names": [
+"flying saucer"
+]
+},
+"1F6F9": {
+"motion": "bob",
+"names": [
+"skateboard"
+]
+},
+"1F6FA": {
+"motion": "drive",
+"names": [
+"auto rickshaw"
+]
+},
+"1F6FB": {
+"motion": "drive",
+"names": [
+"pickup truck"
+]
+},
+"1F6FC": {
+"motion": "bob",
+"names": [
+"roller skate"
+]
+},
+"1F93F": {
+"motion": "bob",
+"names": [
+"diving mask"
+]
+},
+"1F940": {
+"motion": "bob",
+"names": [
+"wilted flower"
+]
+},
+"1F941": {
+"motion": "shake",
+"names": [
+"drum"
+]
+},
+"1F942": {
+"motion": "bob",
+"names": [
+"clinking glasses"
+]
+},
+"1F943": {
+"motion": "bob",
+"names": [
+"tumbler glass"
+]
+},
+"1F944": {
+"motion": "bob",
+"names": [
+"spoon"
+]
+},
+"1F945": {
+"motion": "bob",
+"names": [
+"goal net"
+]
+},
+"1F947": {
+"motion": "bob",
+"names": [
+"1st place medal"
+]
+},
+"1F948": {
+"motion": "bob",
+"names": [
+"2nd place medal"
+]
+},
+"1F949": {
+"motion": "bob",
+"names": [
+"3rd place medal"
+]
+},
+"1F94A": {
+"motion": "bob",
+"names": [
+"boxing glove"
+]
+},
+"1F94B": {
+"motion": "bob",
+"names": [
+"martial arts uniform"
+]
+},
+"1F94C": {
+"motion": "bob",
+"names": [
+"curling stone"
+]
+},
+"1F94D": {
+"motion": "bob",
+"names": [
+"lacrosse"
+]
+},
+"1F94E": {
+"motion": "bob",
+"names": [
+"softball"
+]
+},
+"1F94F": {
+"motion": "spin",
+"names": [
+"flying disc"
+]
+},
+"1F950": {
+"motion": "bob",
+"names": [
+"croissant"
+]
+},
+"1F951": {
+"motion": "bob",
+"names": [
+"avocado"
+]
+},
+"1F952": {
+"motion": "bob",
+"names": [
+"cucumber"
+]
+},
+"1F953": {
+"motion": "bob",
+"names": [
+"bacon"
+]
+},
+"1F954": {
+"motion": "bob",
+"names": [
+"potato"
+]
+},
+"1F955": {
+"motion": "bob",
+"names": [
+"carrot"
+]
+},
+"1F956": {
+"motion": "bob",
+"names": [
+"baguette bread"
+]
+},
+"1F957": {
+"motion": "bob",
+"names": [
+"green salad"
+]
+},
+"1F958": {
+"motion": "bob",
+"names": [
+"shallow pan of food"
+]
+},
+"1F959": {
+"motion": "bob",
+"names": [
+"stuffed flatbread"
+]
+},
+"1F95A": {
+"motion": "bob",
+"names": [
+"egg"
+]
+},
+"1F95B": {
+"motion": "bob",
+"names": [
+"glass of milk"
+]
+},
+"1F95C": {
+"motion": "bob",
+"names": [
+"peanuts"
+]
+},
+"1F95D": {
+"motion": "bob",
+"names": [
+"kiwi fruit"
+]
+},
+"1F95E": {
+"motion": "bob",
+"names": [
+"pancakes"
+]
+},
+"1F95F": {
+"motion": "bob",
+"names": [
+"dumpling"
+]
+},
+"1F960": {
+"motion": "bob",
+"names": [
+"fortune cookie"
+]
+},
+"1F961": {
+"motion": "bob",
+"names": [
+"takeout box"
+]
+},
+"1F962": {
+"motion": "bob",
+"names": [
+"chopsticks"
+]
+},
+"1F963": {
+"motion": "bob",
+"names": [
+"bowl with spoon"
+]
+},
+"1F964": {
+"motion": "bob",
+"names": [
+"cup with straw"
+]
+},
+"1F965": {
+"motion": "bob",
+"names": [
+"coconut"
+]
+},
+"1F966": {
+"motion": "bob",
+"names": [
+"broccoli"
+]
+},
+"1F967": {
+"motion": "bob",
+"names": [
+"pie"
+]
+},
+"1F968": {
+"motion": "bob",
+"names": [
+"pretzel"
+]
+},
+"1F969": {
+"motion": "bob",
+"names": [
+"cut of meat"
+]
+},
+"1F96B": {
+"motion": "bob",
+"names": [
+"canned food"
+]
+},
+"1F96C": {
+"motion": "bob",
+"names": [
+"leafy green"
+]
+},
+"1F96D": {
+"motion": "bob",
+"names": [
+"mango"
+]
+},
+"1F96E": {
+"motion": "bob",
+"names": [
+"moon cake"
+]
+},
+"1F96F": {
+"motion": "bob",
+"names": [
+"bagel"
+]
+},
+"1F97B": {
+"motion": "bob",
+"names": [
+"sari"
+]
+},
+"1F97C": {
+"motion": "bob",
+"names": [
+"lab coat"
+]
+},
+"1F97D": {
+"motion": "bob",
+"names": [
+"goggles"
+]
+},
+"1F97E": {
+"motion": "bob",
+"names": [
+"hiking boot"
+]
+},
+"1F97F": {
+"motion": "bob",
+"names": [
+"flat shoe"
+]
+},
+"1F980": {
+"motion": "bob",
+"names": [
+"crab"
+]
+},
+"1F981": {
+"motion": "bob",
+"names": [
+"lion"
+]
+},
+"1F982": {
+"motion": "bob",
+"names": [
+"scorpion"
+]
+},
+"1F983": {
+"motion": "bob",
+"names": [
+"turkey"
+]
+},
+"1F984": {
+"motion": "bob",
+"names": [
+"unicorn"
+]
+},
+"1F985": {
+"motion": "fly",
+"names": [
+"eagle"
+]
+},
+"1F986": {
+"motion": "bob",
+"names": [
+"duck"
+]
+},
+"1F987": {
+"motion": "fly",
+"names": [
+"bat"
+]
+},
+"1F988": {
+"motion": "bob",
+"names": [
+"shark"
+]
+},
+"1F989": {
+"motion": "fly",
+"names": [
+"owl"
+]
+},
+"1F98A": {
+"motion": "bob",
+"names": [
+"fox"
+]
+},
+"1F98B": {
+"motion": "fly",
+"names": [
+"butterfly"
+]
+},
+"1F98C": {
+"motion": "bob",
+"names": [
+"deer"
+]
+},
+"1F98D": {
+"motion": "bob",
+"names": [
+"gorilla"
+]
+},
+"1F98E": {
+"motion": "bob",
+"names": [
+"lizard"
+]
+},
+"1F98F": {
+"motion": "bob",
+"names": [
+"rhinoceros"
+]
+},
+"1F990": {
+"motion": "bob",
+"names": [
+"shrimp"
+]
+},
+"1F991": {
+"motion": "bob",
+"names": [
+"squid"
+]
+},
+"1F992": {
+"motion": "bob",
+"names": [
+"giraffe"
+]
+},
+"1F993": {
+"motion": "bob",
+"names": [
+"zebra"
+]
+},
+"1F994": {
+"motion": "bob",
+"names": [
+"hedgehog"
+]
+},
+"1F995": {
+"motion": "bob",
+"names": [
+"sauropod",
+"dinosaur"
+]
+},
+"1F996": {
+"motion": "bob",
+"names": [
+"t-rex"
+]
+},
+"1F997": {
+"motion": "bob",
+"names": [
+"cricket"
+]
+},
+"1F998": {
+"motion": "bob",
+"names": [
+"kangaroo"
+]
+},
+"1F999": {
+"motion": "bob",
+"names": [
+"llama"
+]
+},
+"1F99A": {
+"motion": "bob",
+"names": [
+"peacock"
+]
+},
+"1F99B": {
+"motion": "bob",
+"names": [
+"hippopotamus"
+]
+},
+"1F99C": {
+"motion": "fly",
+"names": [
+"parrot"
+]
+},
+"1F99D": {
+"motion": "bob",
+"names": [
+"raccoon"
+]
+},
+"1F99E": {
+"motion": "bob",
+"names": [
+"lobster"
+]
+},
+"1F99F": {
+"motion": "bob",
+"names": [
+"mosquito"
+]
+},
+"1F9A0": {
+"motion": "float",
+"names": [
+"microbe"
+]
+},
+"1F9A1": {
+"motion": "bob",
+"names": [
+"badger"
+]
+},
+"1F9A2": {
+"motion": "bob",
+"names": [
+"swan"
+]
+},
+"1F9A3": {
+"motion": "bob",
+"names": [
+"mammoth"
+]
+},
+"1F9A4": {
+"motion": "bob",
+"names": [
+"dodo"
+]
+},
+"1F9A6": {
+"motion": "bob",
+"names": [
+"otter"
+]
+},
+"1F9A7": {
+"motion": "bob",
+"names": [
+"orangutan"
+]
+},
+"1F9A8": {
+"motion": "bob",
+"names": [
+"skunk"
+]
+},
+"1F9A9": {
+"motion": "bob",
+"names": [
+"flamingo"
+]
+},
+"1F9AA": {
+"motion": "bob",
+"names": [
+"oyster"
+]
+},
+"1F9AB": {
+"motion": "bob",
+"names": [
+"beaver"
+]
+},
+"1F9AC": {
+"motion": "bob",
+"names": [
+"bison"
+]
+},
+"1F9AD": {
+"motion": "bob",
+"names": [
+"seal"
+]
+},
+"1F9AE": {
+"motion": "bob",
+"names": [
+"guide dog"
+]
+},
+"1F9AF": {
+"motion": "bob",
+"names": [
+"white cane"
+]
+},
+"1F9BA": {
+"motion": "bob",
+"names": [
+"safety vest"
+]
+},
+"1F9BC": {
+"motion": "bob",
+"names": [
+"motorized wheelchair"
+]
+},
+"1F9BD": {
+"motion": "bob",
+"names": [
+"manual wheelchair"
+]
+},
+"1F9C0": {
+"motion": "bob",
+"names": [
+"cheese wedge"
+]
+},
+"1F9C1": {
+"motion": "bob",
+"names": [
+"cupcake"
+]
+},
+"1F9C2": {
+"motion": "bob",
+"names": [
+"salt"
+]
+},
+"1F9C3": {
+"motion": "bob",
+"names": [
+"beverage box"
+]
+},
+"1F9C4": {
+"motion": "bob",
+"names": [
+"garlic"
+]
+},
+"1F9C5": {
+"motion": "bob",
+"names": [
+"onion"
+]
+},
+"1F9C6": {
+"motion": "bob",
+"names": [
+"falafel"
+]
+},
+"1F9C7": {
+"motion": "bob",
+"names": [
+"waffle"
+]
+},
+"1F9C8": {
+"motion": "bob",
+"names": [
+"butter"
+]
+},
+"1F9CA": {
+"motion": "bob",
+"names": [
+"ice"
+]
+},
+"1F9CB": {
+"motion": "bob",
+"names": [
+"bubble tea"
+]
+},
+"1F9E2": {
+"motion": "bob",
+"names": [
+"billed cap"
+]
+},
+"1F9E3": {
+"motion": "bob",
+"names": [
+"scarf"
+]
+},
+"1F9E4": {
+"motion": "bob",
+"names": [
+"gloves"
+]
+},
+"1F9E5": {
+"motion": "bob",
+"names": [
+"coat"
+]
+},
+"1F9E6": {
+"motion": "bob",
+"names": [
+"socks"
+]
+},
+"1F9E8": {
+"motion": "bob",
+"names": [
+"firecracker"
+]
+},
+"1F9E9": {
+"motion": "bob",
+"names": [
+"puzzle piece"
+]
+},
+"1F9EA": {
+"motion": "bob",
+"names": [
+"test tube",
+"experiment"
+]
+},
+"1F9EB": {
+"motion": "bob",
+"names": [
+"petri dish"
+]
+},
+"1F9EC": {
+"motion": "bob",
+"names": [
+"dna",
+"gene",
+"double helix"
+]
+},
+"1F9ED": {
+"motion": "spin",
+"names": [
+"compass"
+]
+},
+"1F9EE": {
+"motion": "bob",
+"names": [
+"abacus"
+]
+},
+"1F9EF": {
+"motion": "bob",
+"names": [
+"fire extinguisher"
+]
+},
+"1F9F0": {
+"motion": "bob",
+"names": [
+"toolbox"
+]
+},
+"1F9F1": {
+"motion": "bob",
+"names": [
+"brick"
+]
+},
+"1F9F2": {
+"motion": "bob",
+"names": [
+"magnet"
+]
+},
+"1F9F3": {
+"motion": "bob",
+"names": [
+"luggage"
+]
+},
+"1F9F4": {
+"motion": "bob",
+"names": [
+"lotion bottle"
+]
+},
+"1F9F5": {
+"motion": "bob",
+"names": [
+"thread"
+]
+},
+"1F9F6": {
+"motion": "bob",
+"names": [
+"yarn",
+"wool",
+"thread ball"
+]
+},
+"1F9F7": {
+"motion": "bob",
+"names": [
+"safety pin"
+]
+},
+"1F9F8": {
+"motion": "bob",
+"names": [
+"teddy bear"
+]
+},
+"1F9F9": {
+"motion": "bob",
+"names": [
+"broom"
+]
+},
+"1F9FA": {
+"motion": "bob",
+"names": [
+"basket",
+"woven basket"
+]
+},
+"1F9FB": {
+"motion": "bob",
+"names": [
+"roll of paper"
+]
+},
+"1F9FC": {
+"motion": "bob",
+"names": [
+"soap"
+]
+},
+"1F9FD": {
+"motion": "bob",
+"names": [
+"sponge"
+]
+},
+"1F9FE": {
+"motion": "bob",
+"names": [
+"receipt"
+]
+},
+"1FA70": {
+"motion": "bob",
+"names": [
+"ballet shoes"
+]
+},
+"1FA73": {
+"motion": "bob",
+"names": [
+"shorts"
+]
+},
+"1FA74": {
+"motion": "bob",
+"names": [
+"thong sandal"
+]
+},
+"1FA78": {
+"motion": "bob",
+"names": [
+"drop of blood"
+]
+},
+"1FA79": {
+"motion": "bob",
+"names": [
+"adhesive bandage"
+]
+},
+"1FA7A": {
+"motion": "bob",
+"names": [
+"stethoscope"
+]
+},
+"1FA7B": {
+"motion": "bob",
+"names": [
+"x-ray"
+]
+},
+"1FA7C": {
+"motion": "bob",
+"names": [
+"crutch"
+]
+},
+"1FA80": {
+"motion": "bob",
+"names": [
+"yo-yo"
+]
+},
+"1FA81": {
+"motion": "fly",
+"names": [
+"kite"
+]
+},
+"1FA82": {
+"motion": "float",
+"names": [
+"parachute"
+]
+},
+"1FA83": {
+"motion": "bob",
+"names": [
+"boomerang"
+]
+},
+"1FA84": {
+"motion": "bob",
+"names": [
+"magic wand"
+]
+},
+"1FA85": {
+"motion": "bob",
+"names": [
+"piñata"
+]
+},
+"1FA86": {
+"motion": "bob",
+"names": [
+"nesting dolls"
+]
+},
+"1FA87": {
+"motion": "bob",
+"names": [
+"maracas"
+]
+},
+"1FA88": {
+"motion": "bob",
+"names": [
+"flute"
+]
+},
+"1FA89": {
+"motion": "bob",
+"names": [
+"harp"
+]
+},
+"1FA8A": {
+"motion": "bob",
+"names": [
+"trombone"
+]
+},
+"1FA8E": {
+"motion": "sparkle",
+"names": [
+"treasure chest",
+"treasure"
+]
+},
+"1FA8F": {
+"motion": "bob",
+"names": [
+"shovel"
+]
+},
+"1FA90": {
+"motion": "float",
+"names": [
+"ringed planet",
+"planet",
+"saturn"
+]
+},
+"1FA91": {
+"motion": "bob",
+"names": [
+"chair"
+]
+},
+"1FA92": {
+"motion": "bob",
+"names": [
+"razor"
+]
+},
+"1FA93": {
+"motion": "bob",
+"names": [
+"axe",
+"stone axe",
+"hatchet"
+]
+},
+"1FA94": {
+"motion": "glow",
+"names": [
+"diya lamp"
+]
+},
+"1FA95": {
+"motion": "bob",
+"names": [
+"banjo"
+]
+},
+"1FA96": {
+"motion": "bob",
+"names": [
+"military helmet"
+]
+},
+"1FA97": {
+"motion": "bob",
+"names": [
+"accordion"
+]
+},
+"1FA98": {
+"motion": "shake",
+"names": [
+"long drum",
+"war drum"
+]
+},
+"1FA99": {
+"motion": "bob",
+"names": [
+"coin"
+]
+},
+"1FA9B": {
+"motion": "bob",
+"names": [
+"screwdriver"
+]
+},
+"1FA9C": {
+"motion": "bob",
+"names": [
+"ladder"
+]
+},
+"1FA9D": {
+"motion": "bob",
+"names": [
+"hook"
+]
+},
+"1FA9E": {
+"motion": "bob",
+"names": [
+"mirror"
+]
+},
+"1FA9F": {
+"motion": "bob",
+"names": [
+"window"
+]
+},
+"1FAA0": {
+"motion": "bob",
+"names": [
+"plunger"
+]
+},
+"1FAA1": {
+"motion": "bob",
+"names": [
+"sewing needle"
+]
+},
+"1FAA2": {
+"motion": "bob",
+"names": [
+"knot",
+"rope",
+"rope knot"
+]
+},
+"1FAA3": {
+"motion": "bob",
+"names": [
+"bucket"
+]
+},
+"1FAA4": {
+"motion": "bob",
+"names": [
+"mouse trap"
+]
+},
+"1FAA5": {
+"motion": "bob",
+"names": [
+"toothbrush"
+]
+},
+"1FAA6": {
+"motion": "bob",
+"names": [
+"headstone",
+"tombstone",
+"grave"
+]
+},
+"1FAA8": {
+"motion": "bob",
+"names": [
+"rock"
+]
+},
+"1FAA9": {
+"motion": "bob",
+"names": [
+"mirror ball"
+]
+},
+"1FAAB": {
+"motion": "bob",
+"names": [
+"low battery"
+]
+},
+"1FAAD": {
+"motion": "bob",
+"names": [
+"folding hand fan"
+]
+},
+"1FAAE": {
+"motion": "bob",
+"names": [
+"hair pick"
+]
+},
+"1FAB0": {
+"motion": "bob",
+"names": [
+"fly"
+]
+},
+"1FAB1": {
+"motion": "bob",
+"names": [
+"worm"
+]
+},
+"1FAB2": {
+"motion": "bob",
+"names": [
+"beetle"
+]
+},
+"1FAB3": {
+"motion": "bob",
+"names": [
+"cockroach"
+]
+},
+"1FAB4": {
+"motion": "swing",
+"names": [
+"potted plant"
+]
+},
+"1FAB5": {
+"motion": "bob",
+"names": [
+"wood"
+]
+},
+"1FAB6": {
+"motion": "bob",
+"names": [
+"feather"
+]
+},
+"1FAB7": {
+"motion": "bob",
+"names": [
+"lotus"
+]
+},
+"1FAB8": {
+"motion": "bob",
+"names": [
+"coral"
+]
+},
+"1FAB9": {
+"motion": "bob",
+"names": [
+"empty nest"
+]
+},
+"1FABA": {
+"motion": "bob",
+"names": [
+"nest with eggs"
+]
+},
+"1FABB": {
+"motion": "bob",
+"names": [
+"hyacinth"
+]
+},
+"1FABC": {
+"motion": "float",
+"names": [
+"jellyfish"
+]
+},
+"1FABD": {
+"motion": "bob",
+"names": [
+"wing"
+]
+},
+"1FABE": {
+"motion": "bob",
+"names": [
+"leafless tree"
+]
+},
+"1FABF": {
+"motion": "bob",
+"names": [
+"goose"
+]
+},
+"1FACD": {
+"motion": "bob",
+"names": [
+"orca"
+]
+},
+"1FACE": {
+"motion": "bob",
+"names": [
+"moose"
+]
+},
+"1FACF": {
+"motion": "bob",
+"names": [
+"donkey"
+]
+},
+"1FAD0": {
+"motion": "bob",
+"names": [
+"blueberries"
+]
+},
+"1FAD1": {
+"motion": "bob",
+"names": [
+"bell pepper"
+]
+},
+"1FAD2": {
+"motion": "bob",
+"names": [
+"olive"
+]
+},
+"1FAD3": {
+"motion": "bob",
+"names": [
+"flatbread"
+]
+},
+"1FAD4": {
+"motion": "bob",
+"names": [
+"tamale"
+]
+},
+"1FAD5": {
+"motion": "bob",
+"names": [
+"fondue"
+]
+},
+"1FAD6": {
+"motion": "steam",
+"names": [
+"teapot"
+]
+},
+"1FAD7": {
+"motion": "bob",
+"names": [
+"pouring liquid"
+]
+},
+"1FAD8": {
+"motion": "bob",
+"names": [
+"beans"
+]
+},
+"1FAD9": {
+"motion": "bob",
+"names": [
+"jar"
+]
+},
+"1FADA": {
+"motion": "bob",
+"names": [
+"ginger root"
+]
+},
+"1FADB": {
+"motion": "bob",
+"names": [
+"pea pod"
+]
+},
+"1FADC": {
+"motion": "bob",
+"names": [
+"root vegetable"
+]
+},
+"1FAE7": {
+"motion": "bob",
+"names": [
+"bubbles"
+]
+},
+"231A": {
+"motion": "bob",
+"names": [
+"watch"
+]
+},
+"231B": {
+"motion": "bob",
+"names": [
+"hourglass done"
+]
+},
+"2328": {
+"motion": "bob",
+"names": [
+"keyboard"
+]
+},
+"23F0": {
+"motion": "shake",
+"names": [
+"alarm clock"
+]
+},
+"23F1": {
+"motion": "bob",
+"names": [
+"stopwatch"
+]
+},
+"23F2": {
+"motion": "bob",
+"names": [
+"timer clock"
+]
+},
+"23F3": {
+"motion": "bob",
+"names": [
+"hourglass not done"
+]
+},
+"2600": {
+"motion": "glow",
+"names": [
+"sun"
+]
+},
+"2601": {
+"motion": "float",
+"names": [
+"cloud"
+]
+},
+"2602": {
+"motion": "bob",
+"names": [
+"umbrella"
+]
+},
+"2603": {
+"motion": "bob",
+"names": [
+"snowman"
+]
+},
+"2604": {
+"motion": "fly",
+"names": [
+"comet"
+]
+},
+"260E": {
+"motion": "shake",
+"names": [
+"telephone"
+]
+},
+"2614": {
+"motion": "bob",
+"names": [
+"umbrella with rain drops"
+]
+},
+"2615": {
+"motion": "steam",
+"names": [
+"hot beverage",
+"coffee",
+"coffee cup",
+"cup of coffee",
+"tea cup",
+"mug"
+]
+},
+"2618": {
+"motion": "bob",
+"names": [
+"shamrock"
+]
+},
+"265F": {
+"motion": "bob",
+"names": [
+"chess pawn"
+]
+},
+"2668": {
+"motion": "bob",
+"names": [
+"hot springs"
+]
+},
+"2692": {
+"motion": "bob",
+"names": [
+"hammer and pick"
+]
+},
+"2693": {
+"motion": "bob",
+"names": [
+"anchor"
+]
+},
+"2694": {
+"motion": "bob",
+"names": [
+"crossed swords",
+"battle",
+"war",
+"weapons"
+]
+},
+"2696": {
+"motion": "bob",
+"names": [
+"balance scale",
+"scale",
+"scales",
+"justice"
+]
+},
+"2697": {
+"motion": "bob",
+"names": [
+"alembic",
+"flask",
+"chemistry"
+]
+},
+"2699": {
+"motion": "spin",
+"names": [
+"gear",
+"cog",
+"machine part"
+]
+},
+"26A1": {
+"motion": "bob",
+"names": [
+"high voltage"
+]
+},
+"26B0": {
+"motion": "bob",
+"names": [
+"coffin"
+]
+},
+"26B1": {
+"motion": "bob",
+"names": [
+"funeral urn"
+]
+},
+"26BD": {
+"motion": "bob",
+"names": [
+"soccer ball"
+]
+},
+"26BE": {
+"motion": "bob",
+"names": [
+"baseball"
+]
+},
+"26C4": {
+"motion": "bob",
+"names": [
+"snowman without snow"
+]
+},
+"26C5": {
+"motion": "float",
+"names": [
+"sun behind cloud"
+]
+},
+"26C8": {
+"motion": "bob",
+"names": [
+"cloud with lightning and rain"
+]
+},
+"26CF": {
+"motion": "bob",
+"names": [
+"pick",
+"pickaxe",
+"mining tool"
+]
+},
+"26D1": {
+"motion": "bob",
+"names": [
+"rescue worker’s helmet"
+]
+},
+"26D3": {
+"motion": "bob",
+"names": [
+"chains"
+]
+},
+"26E9": {
+"motion": "bob",
+"names": [
+"shinto shrine"
+]
+},
+"26EA": {
+"motion": "grow",
+"names": [
+"church",
+"cathedral"
+]
+},
+"26F0": {
+"motion": "bob",
+"names": [
+"mountain"
+]
+},
+"26F1": {
+"motion": "bob",
+"names": [
+"umbrella on ground"
+]
+},
+"26F2": {
+"motion": "bob",
+"names": [
+"fountain"
+]
+},
+"26F3": {
+"motion": "bob",
+"names": [
+"flag in hole"
+]
+},
+"26F4": {
+"motion": "bob",
+"names": [
+"ferry"
+]
+},
+"26F5": {
+"motion": "bob",
+"names": [
+"sailboat",
+"boat",
+"sailing ship"
+]
+},
+"26F8": {
+"motion": "bob",
+"names": [
+"ice skate"
+]
+},
+"26FA": {
+"motion": "bob",
+"names": [
+"tent"
+]
+},
+"26FD": {
+"motion": "bob",
+"names": [
+"fuel pump",
+"gas station",
+"petrol pump"
+]
+},
+"2702": {
+"motion": "bob",
+"names": [
+"scissors"
+]
+},
+"2708": {
+"motion": "fly",
+"names": [
+"airplane",
+"plane",
+"aircraft",
+"jet"
+]
+},
+"2709": {
+"motion": "bob",
+"names": [
+"envelope"
+]
+},
+"270F": {
+"motion": "bob",
+"names": [
+"pencil"
+]
+},
+"2712": {
+"motion": "bob",
+"names": [
+"black nib"
+]
+},
+"2728": {
+"motion": "bob",
+"names": [
+"sparkles"
+]
+},
+"2744": {
+"motion": "float",
+"names": [
+"snowflake"
+]
+},
+"2B50": {
+"motion": "glow",
+"names": [
+"star"
+]
+}
+}

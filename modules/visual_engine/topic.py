@@ -123,7 +123,7 @@ EXCLUDE: dict[str, list[str]] = {
     "car": ["xe đạp"],                                   # a bicycle is not a car
     "bird": ["máy bay", "chuyến bay"],                   # "bay" inside "máy bay" is the plane
     "sound": ["vang danh", "rượu vang"],
-    "coin": ["lương thực"],                              # food supplies, not a salary
+    "coin": ["lương thực", "tiền sử", "tiền thân", "tiền đề", "tiền tuyến"],   # food supplies / prehistory etc.
 }
 # words that pick a drawing variant for the whole video (TopicProfile.tags -> engine._variant)
 TAGS: dict[str, list[str]] = {

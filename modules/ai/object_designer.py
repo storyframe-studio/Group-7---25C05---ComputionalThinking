@@ -29,6 +29,7 @@ from modules.ai.llm import LLM
 from modules.ai.net import AIError
 from modules.ai.reader import _complete, _extract_json
 from modules.visual_engine import glyphs as G
+from modules.visual_engine import library
 
 MAX_NEW = 6
 VERSION = 3                        # bump to ignore the cached designs - v3: drop the weak designs made so far
@@ -115,7 +116,8 @@ def clean_name(name) -> str:
 
 def design_objects(llm: Optional[LLM], names: Sequence[str], topic: str = "", cache_dir: Optional[Path] = None,
                    max_new: int = MAX_NEW) -> DesignResult:
-    """Register an object for each name (cache first, then ONE LLM call for the rest). Never raises."""
+    """Register an object for each name: built-in drawing, library picture, cache, then ONE LLM call for the rest
+    (llm=None: the rest is left out - what make_video does). Never raises."""
     wanted = list(dict.fromkeys(n for n in (clean_name(x) for x in names) if n))[:max_new]
     info = {"provider": getattr(llm, "name", "none"), "requested": wanted, "designed": [], "cached": [], "rejected": [],
             "notes": []}
@@ -127,6 +129,11 @@ def design_objects(llm: Optional[LLM], names: Sequence[str], topic: str = "", ca
             keys[n] = fixed
             info.setdefault("builtin", []).append(n)
             continue
+        ready = library.find(n)                        # a ready-made picture beats an AI drawing
+        if ready:
+            keys[n] = ready
+            info.setdefault("library", []).append(n)
+            continue
         g = _load(cache_dir, n)
         if g is not None:
             keys[n] = G.register(g)
@@ -136,7 +143,7 @@ def design_objects(llm: Optional[LLM], names: Sequence[str], topic: str = "", ca
     if not todo:
         return DesignResult(keys, info)
     if llm is None:
-        info["notes"].append("no LLM for the object designer: " + ", ".join(todo) + " not drawn")
+        info["notes"].append("no ready-made picture, left out: " + ", ".join(todo))
         return DesignResult(keys, info)
     system = SYSTEM.format(motions=_motions_menu())
     user = f"TOPIC OF THE VIDEO: {topic}\nOBJECTS TO DRAW: " + json.dumps(todo, ensure_ascii=False)

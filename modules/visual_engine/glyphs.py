@@ -94,6 +94,7 @@ class Glyph:
     motion: str = DEFAULT_MOTION
     ground: bool = True
     info: dict = field(default_factory=dict)
+    outline: bool = True          # False: the drawing brings its own lines (library pictures)
 
     @property
     def key(self) -> str:
@@ -505,8 +506,9 @@ def normalise(raw: list, box: tuple, ground: bool) -> list:
     return prims
 
 
-def make_glyph(name: str, svg: str, motion: str = DEFAULT_MOTION, ground: Optional[bool] = None) -> Glyph:
-    """Validated glyph from an LLM design. Raises GlyphError."""
+def make_glyph(name: str, svg: str, motion: str = DEFAULT_MOTION, ground: Optional[bool] = None,
+               outline: bool = True) -> Glyph:
+    """Validated glyph from an SVG (an LLM design or a library picture). Raises GlyphError."""
     if not slug(name):
         raise GlyphError("no name")
     motion = str(motion or "").strip().lower()
@@ -520,7 +522,8 @@ def make_glyph(name: str, svg: str, motion: str = DEFAULT_MOTION, ground: Option
     colours = {p.fill for p in prims if p.fill}
     digest = hashlib.sha1(f"{motion}|{ground}|{svg}".encode("utf-8", "replace")).hexdigest()[:12]
     return Glyph(str(name).strip()[:40], prims, motion, bool(ground),
-                 {"shapes": len(prims), "colours": len(colours), "motion": motion, "hash": digest})
+                 {"shapes": len(prims), "colours": len(colours), "motion": motion, "hash": digest},
+                 outline)
 
 
 # ------------------------------------------------------------------ drawing
@@ -541,6 +544,8 @@ def draw_glyph(g: Glyph):
                 width = 0.0 if (a < TINY_AREA and not p.stroked) else (OUTLINE_SMALL if a < SMALL_AREA else OUTLINE)
                 if p.stroked and p.stroke is not None and not _dark(p.stroke) and a < SMALL_AREA:
                     width = min(width or OUTLINE_SMALL, OUTLINE_SMALL)
+                if not g.outline:
+                    width = OUTLINE_SMALL if p.stroked and p.stroke is not None else 0.0
                 if width:
                     d.line(P + [P[0], P[1]], fill=INK, width=max(1, int(width * k)), joint="curve")
             elif p.stroke is not None and len(P) >= 2:
@@ -632,11 +637,11 @@ def build_layers(g: Glyph, c: Ctx) -> list[Layer]:
 
 
 # ------------------------------------------------------------------ registry
-def register(g: Glyph) -> str:
+def register(g: Glyph, source: str = "AI-designed") -> str:
     """Make the glyph a Visual Engine object (objects.OBJECTS). Returns its key ("x_<name>")."""
     wide, _, what = MOTIONS[g.motion]
     OBJECTS[g.key] = ObjectInfo(lambda c, g=g: build_layers(g, c), wide=wide, ground=g.ground,
-                                motion=f"AI-designed '{g.name}': {what.split(' (')[0]}")
+                                motion=f"{source} '{g.name}': {what.split(' (')[0]}")
     return g.key
 
 
