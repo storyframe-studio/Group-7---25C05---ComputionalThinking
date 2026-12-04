@@ -142,6 +142,10 @@ def _adjust(res: PipelineResult, state: dict, claims: list, log: list[str]) -> b
         log.append(f"N2: {len(ids)} scene(s) too long even at x{MAX_TEMPO:.2f} -> dropped claim(s) " + ", ".join(sorted(ids)))
         claims[:] = left                        # the other claims stay, so the planner can fill the time
         return True
+    if tl.total_s < target * 0.96 and len(sel) >= len(claims):             # nothing left to add: do not re-plan
+        log.append(f"N1: the script is too short ({tl.total_s:.1f} s for a {target:.0f} s target) and all "
+                   f"{len(sel)} claims are already in it; nothing is left to add")
+        return False
     if tl.total_s < target * 0.96 and state.get("replans", 0) < 2:         # too short and no (speed, pause) pair fixes it
         new_wpm = res.planning_wpm * target / tl.total_s * 1.02
         log.append(f"N1: the script is too short ({tl.total_s:.1f} s for a {target:.0f} s target) "

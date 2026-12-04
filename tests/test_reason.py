@@ -177,3 +177,14 @@ def test_vietnamese_needs_more_sentences_than_english_for_the_same_length():
     research_topic("Vì sao thiên tài luôn khác biệt?", vi, t_target_s=90)
     research_topic("Why do prices keep rising?", en, t_target_s=90)
     assert f"Give {sentence_count(90, 230)} to" in vi.calls[0][0] and f"Give {sentence_count(90)} to" in en.calls[0][0]
+
+
+def test_the_retry_is_written_from_the_article_of_the_subject(monkeypatch):
+    asked = []
+    monkeypatch.setattr(R, "wiki_article", lambda s, lang: asked.append(s) or ("Apple Inc.", "Apple thành lập năm 1976."))
+    first = json.dumps({"subject": "Apple Inc.", "sentences": [{"text": t} for t in VI[:5]]}, ensure_ascii=False)
+    llm = FakeLLM(first, answer(VI))
+    monkeypatch.setattr(R, "verify", lambda *a: __import__("modules.reason.verify").reason.verify.VerifyResult())
+    assert research_topic("Quá trình khai sinh của Apple là gì?", llm).ok
+    assert asked == ["Apple Inc."]
+    assert "SOURCE" not in llm.calls[0][1] and "Apple thành lập năm 1976." in llm.calls[1][1]
