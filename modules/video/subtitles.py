@@ -20,6 +20,7 @@ from modules.video.fonts import get_font
 from modules.voice_segmenter.segmenter import split_sentences
 
 MAX_CUE_WORDS = 12
+SHORT_CUE_WORDS = 3
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,29 @@ def make_cues(entries) -> list[Cue]:
     return cues
 
 
+def short_cues(cues: Sequence[Cue], max_words: int = SHORT_CUE_WORDS) -> list[Cue]:
+    """Each cue cut into pieces of at most `max_words` words, also after punctuation. A cue's time is
+    shared by character count (the same estimate as H1, not word timestamps from the voice)."""
+    out: list[Cue] = []
+    for cue in cues:
+        pieces, cur = [], []
+        for word in cue.text.split():
+            cur.append(word)
+            if len(cur) == max_words or word[-1] in ",;:.!?":
+                pieces.append(" ".join(cur))
+                cur = []
+        if cur:
+            pieces.append(" ".join(cur))
+        total = sum(map(len, pieces))
+        done, start = 0, cue.start_s
+        for piece in pieces:
+            done += len(piece)
+            end = round(cue.start_s + (cue.end_s - cue.start_s) * done / total, 3)
+            out.append(Cue(piece, start, end))
+            start = end
+    return out
+
+
 def srt_time(t: float) -> str:
     ms = int(round(t * 1000))
     h, ms = divmod(ms, 3_600_000)
@@ -146,11 +170,19 @@ def balanced_lines(text: str, size: int, max_w: float) -> list[str]:
     return best
 
 
-def cue_band(text: str, st: Style = Style()) -> tuple[np.ndarray, np.ndarray]:
+def cue_band(text: str, st: Style = Style(), short: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Burned-in subtitle: (rgb float32, alpha float32) of the bottom band (sub_h x width)."""
     w, h = st.size[0], st.sub_h
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    if short:                                                    # big outlined words, no dark box
+        size = 56
+        while size > st.min_font and get_font(size).getlength(text) > w - 140:
+            size -= 2
+        d.text((w / 2, h / 2), text, font=get_font(size), anchor="mm", fill=(255, 255, 255, 255),
+               stroke_width=5, stroke_fill=(10, 14, 26, 255))
+        arr = np.asarray(img, dtype=np.float32)
+        return arr[:, :, :3], arr[:, :, 3:4] / 255.0
     d.rectangle((0, 0, w, h), fill=(10, 14, 26, 170))
     lines, size, _ = fit_text(text, w - 140, h - 24, 34, st.min_font)
     lines = balanced_lines(text, size, w - 140)                  # no one-word last line

@@ -169,7 +169,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
                ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None, ai_quota: str = "",
                on_stage: Optional[Callable[[str, str, str], None]] = None,
-               auto_duration: bool = False, keep_all: bool = False) -> VideoResult:
+               auto_duration: bool = False, keep_all: bool = False, short_captions: bool = False) -> VideoResult:
     """auto_duration: ignore `t_target` and take the length of the narration measured with `engine` (60-120 s).
     keep_all: fail before rendering instead of leaving a claim out (the user edited the script by hand)."""
     out_path = Path(out_path)
@@ -395,7 +395,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         emit("render", "start", "")
         try:
             render_info = render_video(res.timeline, composed, recorder, out_path, style, fps, burn_subtitles,
-                                       soft_subtitles, progress, quality)
+                                       soft_subtitles, progress, quality, short_captions)
             measured_s = probe_duration(out_path)
             emit("render", "done", f"{render_info.get('frames')} frames, {render_info.get('size', [0, 0])[0]}×{render_info.get('size', [0, 0])[1]} MP4")
         except (RenderError, VoiceError, RuntimeError) as exc:

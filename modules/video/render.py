@@ -24,7 +24,7 @@ import numpy as np
 from PIL import Image
 
 from modules.video.composer import ComposedScene, Style
-from modules.video.subtitles import Cue, cue_band, make_cues, to_srt
+from modules.video.subtitles import Cue, cue_band, make_cues, short_cues, to_srt
 from modules.video.voice import VoiceRecorder, build_audio_track, find_ffmpeg
 
 FADE_IN_S = 0.45          # reveal fade of one element
@@ -150,7 +150,7 @@ def fade_lengths(scenes: list) -> list:
 
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
-                 progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY) -> dict:
+                 progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY, short_captions: bool = False) -> dict:
     """Write the MP4. Returns {"frames", "cues", "srt", "quality", "size"}. Raises RenderError with FFmpeg's message."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,6 +164,8 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
     cues: list[Cue] = make_cues(entries)
     srt_path = out_path.with_suffix(".srt")
     srt_path.write_text(to_srt(cues), encoding="utf-8")
+
+    burned = short_cues(cues) if short_captions else cues    # the .srt keeps the full cues
 
     renderers = []
     fades = fade_lengths([composed[e.scene_id] for e in entries])   # v4: cross-fade length into each scene
@@ -202,12 +204,12 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
                             arr = (prev_last.astype(np.float32) * (1 - a) + arr.astype(np.float32) * a).astype(np.uint8)
                         if burn_subtitles and cues:
                             ta = f / fps
-                            while ci < len(cues) and cues[ci].end_s <= ta:
+                            while ci < len(burned) and burned[ci].end_s <= ta:
                                 ci += 1
-                            if ci < len(cues) and cues[ci].start_s <= ta:
-                                text = cues[ci].text
+                            if ci < len(burned) and burned[ci].start_s <= ta:
+                                text = burned[ci].text
                                 if text not in bands:
-                                    bands[text] = cue_band(text, st)
+                                    bands[text] = cue_band(text, st, short_captions)
                                 rgb, al = bands[text]
                                 arr = arr.copy()
                                 reg = arr[H - st.sub_h:H].astype(np.float32)
