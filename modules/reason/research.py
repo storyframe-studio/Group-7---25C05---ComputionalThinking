@@ -31,6 +31,9 @@ from modules.reason.verify import UNCHECKED_NUMBER, verify, wiki_article
 from modules.voice_library.language import detect_language
 
 MIN_SENTENCES = 8
+ENOUGH = 0.9                      # a script shorter than this share of the requested length is asked for again
+LENGTH_NOTE = ("The previous script was too short. Return a longer, complete script in order. Keep these accepted "
+               "sentences unchanged and add new facts between and after them:")
 RETRY_NOTE = ("Too many sentences of the previous answer failed the checks. Use a year or number only when you are "
               "sure of it; tell the other facts without digits.")
 _BIOGRAPHY = re.compile(r"(?:tiểu sử|cuộc đời|thân thế|biography|life story|life)(?:\s+và sự nghiệp)?(?:\s+(?:của|of))\s+(.+)"
@@ -89,6 +92,11 @@ class ResearchResult:
     rejected: list[str] = field(default_factory=list)
     error: str = ""
     notes: list[str] = field(default_factory=list)     # result of the fact check
+
+
+def speaking_wpm(language: str) -> float:
+    """Words per minute of the voices. Vietnamese counts syllables: 225-232 wpm measured on Edge voices."""
+    return 230.0 if language == "vi" else 165.0
 
 
 def sentence_count(t_target_s: float, wpm: float = 165.0, avg_words: float = 16.0) -> int:
@@ -173,27 +181,39 @@ def research_topic(question: str, llm: Optional[LLM], *, instructions: str = "",
         return ResearchResult(False, language=language, error="Type your question first.")
     if llm is None:
         return ResearchResult(False, language=language, error="Choose an AI provider to research the topic.")
-    n = sentence_count(t_target_s)
+    wpm = speaking_wpm(language)
+    n = sentence_count(t_target_s, wpm)
+    enough = t_target_s * wpm / 60.0 * ENOUGH
+
+    def words(result) -> int:
+        return sum(len(t.split()) for t, _ in result[1])
     person = biography_of(question)
     source = wiki_article(person, language) if person else None      # None: written without a source, still checked
     best: Optional[tuple] = None
-    for attempt in range(2):                   # one retry when too few sentences survive ALL the checks
-        extra = instructions if not attempt else f"{instructions}\n{RETRY_NOTE}".strip()
+    for attempt in range(2):          # one retry: too few sentences survive ALL the checks, or too short
+        extra = instructions
+        if attempt:
+            extra = f"{instructions}\n{RETRY_NOTE}".strip()
+            if best[1]:
+                extra += "\n" + LENGTH_NOTE + "\n" + "\n".join(t for t, _ in best[1])
         try:
-            title, kept, rejected, subject = _ask(llm, question, extra, language, n + 3 * attempt, source)
+            title, kept, rejected, subject = _ask(llm, question, extra, language, n + max(3, n // 3) * attempt, source)
         except (AIError, ValueError, KeyError, TypeError) as exc:
             if best is None:
                 return ResearchResult(False, language=language, provider=llm.name, error=f"The AI could not answer: {exc}")
             break
         result = (title, *_checked(llm, subject, kept, rejected, language))
-        if best is None or len(result[1]) > len(best[1]):
+        if best is None or words(result) > words(best):
             best = result
-        if len(best[1]) >= MIN_SENTENCES:
+        if len(best[1]) >= MIN_SENTENCES and words(best) >= enough:
             break
     title, kept, rejected, notes = best
     if len(kept) < MIN_SENTENCES:
         return ResearchResult(False, language=language, provider=llm.name, rejected=rejected,
                               error=f"Only {len(kept)} usable sentence(s) after the checks (need {MIN_SENTENCES}). Try again "
                                     "or rephrase the question.")
+    if words(best) < enough:
+        notes = notes + [f"Too short: about {words(best) / wpm * 60:.0f} s of narration for the {t_target_s:.0f} s "
+                         "requested. Add more text, research again, or ask for a shorter video."]
     return ResearchResult(True, to_text(kept), title, [t for t, _ in kept], language, llm.name, rejected,
                           notes=notes)

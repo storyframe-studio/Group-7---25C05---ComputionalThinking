@@ -156,3 +156,24 @@ def test_the_reader_neither_repeats_nor_pads_a_short_reference():
     res = reader.read_input("Thiên tài", " ".join(VI[:7] + [long]), llm, n_scenes=11)
     assert [c.text for c in res.claims] == VI[:7] + [long]
     assert "between 6 and" not in llm.calls[0][0] and "between 8 and" in llm.calls[0][0]
+
+
+def test_a_script_too_short_for_the_duration_is_asked_again_with_what_was_accepted():
+    """Enough sentences to build a video (>= 8) is not enough for 90 s of fast Vietnamese speech."""
+    more = [f"{t[:-1]}, đặc biệt là {w}." for t, w in zip(VI, ["ở nhà", "ở lớp", "buổi sáng", "buổi tối", "mùa hè",
+                                                              "mùa đông", "ở quê", "ở phố", "khi nhỏ", "khi lớn"])]
+    extra = ["Thư viện yên tĩnh cho người trẻ một nơi để đọc sách và suy nghĩ thật lâu.",
+             "Người thầy giỏi biết gợi mở câu hỏi thay vì đưa ngay đáp án cho học trò.",
+             "Giấc ngủ đủ giúp bộ não sắp xếp lại những điều vừa học trong ngày dài."]
+    llm = FakeLLM(answer(VI), answer(VI + extra + more[:0]))
+    res = research_topic("Vì sao thiên tài luôn khác biệt?", llm, t_target_s=90)
+    assert len(llm.calls) == 2 and VI[0] in llm.calls[1][1]
+    assert len(res.sentences) == len(VI) + len(extra)
+    assert any("90 s" in note for note in res.notes)             # still short: the user is told before creating
+
+
+def test_vietnamese_needs_more_sentences_than_english_for_the_same_length():
+    vi, en = FakeLLM(answer(VI)), FakeLLM(answer(VI))
+    research_topic("Vì sao thiên tài luôn khác biệt?", vi, t_target_s=90)
+    research_topic("Why do prices keep rising?", en, t_target_s=90)
+    assert f"Give {sentence_count(90, 230)} to" in vi.calls[0][0] and f"Give {sentence_count(90)} to" in en.calls[0][0]

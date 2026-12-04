@@ -314,6 +314,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
     if (p.ai_read, p.ai_image) != ("off", "off"):
         from modules.ai.net import AIError
         from modules.ai.reader import claims_for_duration
+        from modules.reason.research import speaking_wpm
         from modules.ai.setup import prepare_ai
         if on_stage:
             on_stage("ai_read", "start", "The AI is reading your input and writing claims…" if p.ai_read != "off" else "Preparing the AI pictures…")
@@ -321,7 +322,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
             ai = prepare_ai(text, p.reference if p.source == "text" else "", claims, read_kind=p.ai_read,
                             image_kind=p.ai_image,
                             folder=Path(p.ai_folder) if p.ai_folder else None, allow_online=p.ai_online,
-                            n_scenes=claims_for_duration(p.t_target), cache_dir=storage.videos_dir().parent / "ai_cache",
+                            n_scenes=claims_for_duration(p.t_target, speaking_wpm(p.language)), cache_dir=storage.videos_dir().parent / "ai_cache",
                             cache=output_cache(p.use_cache))
         except AIError as exc:
             return Outcome(False, error=f"AI: {exc}")

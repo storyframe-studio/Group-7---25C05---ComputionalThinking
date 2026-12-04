@@ -87,13 +87,14 @@ def research_with_cache(cache: Optional[OutputCacheManager], question: str, llm,
                         language: Optional[str] = None, t_target_s: float = 90.0, research: Optional[Callable] = None):
     """ResearchResult (modules/reason). A reused text carries provider '<name> (cache)'."""
     from modules.reason import research_topic
-    from modules.reason.research import MIN_SENTENCES, ResearchResult, sentence_count
+    from modules.reason.research import MIN_SENTENCES, ResearchResult, sentence_count, speaking_wpm
+    from modules.voice_library.language import detect_language
     research = research or research_topic
     kw = dict(instructions=instructions, language=language, t_target_s=t_target_s)
     if cache is None or llm is None:
         return research(question, llm, **kw)
     text = " ".join((question or "").split()) + (". " + " ".join(instructions.split()) if instructions.strip() else "")
-    asked = sentence_count(t_target_s)
+    asked = sentence_count(t_target_s, speaking_wpm(language or detect_language(question) or "en"))
     need = max(MIN_SENTENCES, int(asked * NEED_RATIO))
     try:
         look = cache.lookup("research", text, language=language, need=need, asked=asked)
