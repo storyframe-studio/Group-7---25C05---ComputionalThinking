@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Sequence
 
 from PIL import Image, ImageDraw
@@ -317,8 +317,19 @@ class TopicScene:
         from modules.video.camera import plan_camera
         x0, x1 = self.region(st)
         fx = st.size[0] - 300 if self.mirror else 300
-        return plan_camera(index, self.plan.role, self.plan.energy, fx, (x0 + x1) / 2, GROUND_Y,
+        plan = plan_camera(index, self.plan.role, self.plan.energy, fx, (x0 + x1) / 2, GROUND_Y,
                            pose=self.plan.pose, actor=self.actor)
+        zoom = max(plan.z0, plan.z1)
+        if not self.actor or zoom <= 1.0:
+            return plan
+        # a zoom must not cut the figure or the objects: keep both ends of the stage content inside the crop
+        w = st.size[0]
+        left, right = min(x0, fx - 100), max(x1, fx + 100)
+        k = 1.0 - 1.0 / zoom
+        lo, hi = (right - w / zoom) / k, left / k
+        if lo > hi:                                            # content wider than the crop: centre on it
+            lo = hi = (lo + hi) / 2
+        return replace(plan, ax0=min(hi, max(lo, plan.ax0)), ax1=min(hi, max(lo, plan.ax1)))
 
 
 def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st: Style = Style(), index: int = 0,

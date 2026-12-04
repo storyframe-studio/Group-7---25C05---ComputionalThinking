@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
 
-SCHEMA = 1
+SCHEMA = 2          # 2: entries made before the fact check are ignored
 KINDS = ("read", "research")
 
 

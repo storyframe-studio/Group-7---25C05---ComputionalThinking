@@ -1689,6 +1689,14 @@
 "high-heeled shoe"
 ]
 },
+"1F465": {
+"motion": "bob",
+"names": [
+"crowd",
+"audience",
+"fans"
+]
+},
 "1F484": {
 "motion": "bob",
 "names": [
@@ -2796,7 +2804,10 @@
 "1F6CB": {
 "motion": "bob",
 "names": [
-"couch and lamp"
+"couch and lamp",
+"armchair",
+"sofa",
+"couch"
 ]
 },
 "1F6CD": {
@@ -4510,7 +4521,9 @@
 "names": [
 "gear",
 "cog",
-"machine part"
+"machine part",
+"engine",
+"motor"
 ]
 },
 "26A1": {

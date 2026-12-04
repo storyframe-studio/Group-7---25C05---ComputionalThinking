@@ -91,7 +91,7 @@ def _run_research() -> None:
     with st.spinner("Researching your question with AI… (usually 10–60 s)"):
         res = runner.research(ss["topic"], ss["instructions"], ss["research_ai"], float(ss["duration"]))
     ss["research_info"] = {"ok": res.ok, "provider": res.provider, "error": res.error, "rejected": len(res.rejected),
-                           "sentences": len(res.sentences), "title": res.title}
+                           "sentences": len(res.sentences), "title": res.title, "notes": res.notes}
     if res.ok:
         S.put("reference", res.text)
         S.put("source", "text")
@@ -385,6 +385,8 @@ def _step_content(ctx: dict) -> None:
                 extra = f" {info['rejected']} sentence(s) were dropped by the checks." if info and info["rejected"] else ""
                 html(C.alert("warn", "Read and correct before you continue",
                              f"The video says exactly this text.{extra}"))
+                for note in (info or {}).get("notes", []):
+                    st.caption(note)
             st.text_area("Material", key=S.seed("reference"), on_change=_on_reference, height=200, label_visibility="collapsed")
             st.button("Remove material", key="rm_upload", on_click=_clear_upload)
     if ss["upload_error"]:

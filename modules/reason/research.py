@@ -26,6 +26,7 @@ from typing import Optional
 from modules.ai.llm import LLM
 from modules.ai.net import AIError
 from modules.ai.reader import MAX_WORDS, MIN_WORDS, _complete, _extract_json
+from modules.reason.verify import UNCHECKED_NUMBER, verify
 from modules.voice_library.language import detect_language
 
 MIN_SENTENCES = 8
@@ -34,21 +35,24 @@ LANG_NAMES = {"en": "English", "vi": "Vietnamese (tiếng Việt, with full tone
 
 SYSTEM = """You are the research step of an explainer-video app. The user asks a question; you write the reference
 text the video will be built from. Answer with JSON only:
-{{"title":"...","sentences":[{{"text":"...","role":"hook|explain|example|summary"}}]}}
+{{"title":"...","subject":"...","sentences":[{{"text":"...","role":"hook|explain|example|summary"}}]}}
 Rules:
 - Write in {language}, whatever language the instructions are in.
 - Give {n_lo} to {n_hi} sentences, in the order a good explainer tells them: 1-2 "hook" sentences that make the
   question concrete, then "explain" sentences (causes, mechanism, consequences; each one new idea), 2-3 "example"
-  sentences (a concrete everyday scene with a person, a place and something they do or notice, or a vivid analogy a
-  teenager understands; show it, do not just state it), and 1-2 "summary" sentences.
+  sentences (a concrete everyday scene with a person, a place and something they do or notice, told literally: no similes,
+  no metaphors, no "like a ..." - the video draws every thing a sentence names), and 1-2 "summary" sentences.
 - Each "text" is ONE complete sentence of {lo_w}-{hi_w} words (about 16 on average). Vary the length on purpose, some
   short and punchy, some longer, and vary how sentences begin: never start two sentences in a row with the same word or
   linking phrase, and avoid filler openers such as "Furthermore" or "Ngoài ra". No lists, no headings, no questions
   except possibly the first hook.
 - Where an idea can be pictured, name the concrete thing a viewer would see (a clock, a seed, a basket, a book) instead of
   an abstract noun, because the video draws the objects that the sentence names.
-- Only well-established, widely accepted knowledge. Never write a digit, a statistic, a year, a percentage, a study,
-  a quote or the name of a real person or company. Prefer cause-and-effect explanations.
+- Only well-established, widely accepted knowledge. Never write a statistic, a percentage, a study or a quote.
+  Prefer cause-and-effect explanations.
+- "subject": when the question is about a specific real person, company, product, place or historical event, the title
+  of its Wikipedia article; then tell its real story and use widely known names and years you are sure of (leave out
+  any you are not sure of). Otherwise "subject" is "" and you write no names of real people or companies and no digits.
 - If the question rests on a doubtful or exaggerated premise (e.g. "always", "everyone"), say so politely in one
   sentence and explain what is generally true instead. Stay neutral on politics and religion.
 - "title": a short title for the video (max 8 words), same language."""
@@ -64,6 +68,7 @@ class ResearchResult:
     provider: str = ""
     rejected: list[str] = field(default_factory=list)
     error: str = ""
+    notes: list[str] = field(default_factory=list)     # result of the fact check
 
 
 def sentence_count(t_target_s: float, wpm: float = 165.0, avg_words: float = 16.0) -> int:
@@ -77,8 +82,6 @@ def _check(item, language: str, seen: set) -> tuple[str, str]:
     n = len(text.split())
     if not MIN_WORDS <= n <= MAX_WORDS:
         return "", f"{text[:50]!r}: {n} words (need {MIN_WORDS}-{MAX_WORDS})"
-    if re.search(r"\d", text):
-        return "", f"{text[:50]!r}: contains a number that cannot be checked"
     if detect_language(text) != language:
         return "", f"{text[:50]!r}: not in {LANG_NAMES.get(language, language).split(' (')[0]}"
     if text.lower() in seen:
@@ -88,7 +91,7 @@ def _check(item, language: str, seen: set) -> tuple[str, str]:
     return text, ""
 
 
-def _ask(llm: LLM, question: str, instructions: str, language: str, n: int) -> tuple[str, list[tuple[str, str]], list[str]]:
+def _ask(llm: LLM, question: str, instructions: str, language: str, n: int) -> tuple:
     system = SYSTEM.format(language=LANG_NAMES.get(language, language), n_lo=n, n_hi=n + 3, lo_w=12, hi_w=MAX_WORDS - 2)
     user = f"QUESTION:\n{question.strip()}\n" + (f"\nEXTRA INSTRUCTIONS FROM THE USER:\n{instructions.strip()}\n" if instructions.strip() else "")
     data = _extract_json(_complete(llm, system, user))
@@ -105,7 +108,7 @@ def _ask(llm: LLM, question: str, instructions: str, language: str, n: int) -> t
         role = item.get("role") if isinstance(item, dict) and item.get("role") in ROLES else "explain"
         kept.append((text, role))
     title = " ".join(str(data.get("title", "")).split())[:80]
-    return title, kept, rejected
+    return title, kept, rejected, str(data.get("subject") or "")
 
 
 def to_text(kept: list[tuple[str, str]]) -> str:
@@ -132,15 +135,19 @@ def research_topic(question: str, llm: Optional[LLM], *, instructions: str = "",
     best: Optional[tuple] = None
     try:
         for attempt in range(2):                          # one retry when too few sentences pass the checks
-            title, kept, rejected = _ask(llm, question, instructions, language, n + 3 * attempt)
+            title, kept, rejected, subject = _ask(llm, question, instructions, language, n + 3 * attempt)
             if best is None or len(kept) > len(best[1]):
-                best = (title, kept, rejected)
+                best = (title, kept, rejected, subject)
             if len(kept) >= MIN_SENTENCES:
                 break
     except (AIError, ValueError, KeyError, TypeError) as exc:
         if best is None:
             return ResearchResult(False, language=language, provider=llm.name, error=f"The AI could not answer: {exc}")
-    title, kept, rejected = best
+    title, kept, rejected, subject = best
+    check = verify(llm, subject, [t for t, _ in kept], language)
+    rejected += [f"{kept[i][0][:50]!r}: {why.replace(UNCHECKED_NUMBER, 'contains a number that cannot be checked')}"
+                 for i, why in check.drop.items()]
+    kept = [k for i, k in enumerate(kept) if i not in check.drop]
     from modules.video.claims import claims_from_text          # the extractor the pipeline will use on this text
     usable = {c.text for c in claims_from_text(to_text(kept))}
     rejected += [f"{t[:50]!r}: the sentence splitter would not keep it" for t, _ in kept if t not in usable]
@@ -149,4 +156,5 @@ def research_topic(question: str, llm: Optional[LLM], *, instructions: str = "",
         return ResearchResult(False, language=language, provider=llm.name, rejected=rejected,
                               error=f"Only {len(kept)} usable sentence(s) after the checks (need {MIN_SENTENCES}). Try again "
                                     "or rephrase the question.")
-    return ResearchResult(True, to_text(kept), title, [t for t, _ in kept], language, llm.name, rejected)
+    return ResearchResult(True, to_text(kept), title, [t for t, _ in kept], language, llm.name, rejected,
+                          notes=[check.note] if check.note else [])

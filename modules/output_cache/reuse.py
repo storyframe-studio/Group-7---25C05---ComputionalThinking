@@ -101,14 +101,15 @@ def research_with_cache(cache: Optional[OutputCacheManager], question: str, llm,
             p = look.entry.payload
             sentences = [str(s) for s in p["sentences"]]
             return ResearchResult(True, str(p["text"]), str(p.get("title", "")), sentences, look.entry.language,
-                                  str(p.get("provider", "cache")) + " (cache)", [])
+                                  str(p.get("provider", "cache")) + " (cache)", [],
+                                  notes=[str(n) for n in p.get("notes", [])])
     except Exception:
         pass
     res = research(question, llm, **kw)
     if res.ok:
         try:
             cache.save("research", text, {"text": res.text, "title": res.title, "sentences": list(res.sentences),
-                                          "provider": res.provider}, size=len(res.sentences), language=res.language,
+                                          "provider": res.provider, "notes": list(getattr(res, "notes", []))}, size=len(res.sentences), language=res.language,
                        meta={"requested": asked})
         except Exception:
             pass

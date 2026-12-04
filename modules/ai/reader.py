@@ -4,8 +4,8 @@ Two input cases, two trust levels (the project rule is "no invented facts"):
   * REFERENCE TEXT given: every claim must be traceable to it. A claim is kept only when at least 85 % of its
     words occur in the reference text (so the model may trim a sentence but not add facts or numbers).
     Claims that fail are dropped and listed in `rejected`.
-  * TOPIC ONLY: the model writes general claims itself. They are NOT verified: `grounded` is False, claims
-    that contain digits are rejected (we do not let a model invent statistics), and the UI should say so.
+  * TOPIC ONLY: the model writes the claims itself. `grounded` is False and the UI should say so. For a factual
+    subject they are checked against Wikipedia (modules/reason/verify.py); unconfirmed numbers are rejected.
 If the model fails, returns bad JSON, or too few claims survive, `read_input` falls back to the extractive
 baseline (modules/video/claims.py) and still gives every claim a locally built picture description.
 """
@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from modules.ai.llm import LLM
@@ -29,7 +29,7 @@ _STOP = frozenset("the a an of to in on at and or but is are was were be it its 
                   "which than then so can may will during over into your you we they their".split())
 
 SYSTEM = """You prepare scenes for an explainer video. Read the user's input and answer with JSON only:
-{{"scenes":[{{"claim":"...","facet":"...","importance":0.0,"pattern":"...","visual":"..."}}]}}
+{{"subject":"...","scenes":[{{"claim":"...","facet":"...","importance":0.0,"pattern":"...","visual":"..."}}]}}
 Rules:
 - Give between {n_lo} and {n_hi} scenes (never fewer than {n_lo}) in the order the video should tell them.
 - "claim": ONE sentence of {long_w}-{max_w} words (aim for about 18), in the same language as the input. Short
@@ -55,8 +55,11 @@ Rules:
 
 _RULE_REF = ('- The claim MUST be a sentence of the reference text, copied or only trimmed. Never add a fact, a number '
              'or a word that is not in the reference text.')
-_RULE_TOPIC = ('- There is no reference text: write well-established general facts only. Never write a digit or a '
-               'statistic. Never invent names, studies or dates.')
+_RULE_TOPIC = ('- There is no reference text: write well-established facts only, told literally (no similes, no '
+               'metaphors in "claim"). Never write a statistic or invent studies. "subject": for a specific real person, '
+               'company, product, place or historical event, the title of its Wikipedia article; then tell its real story '
+               'with widely known names and years you are sure of. Otherwise "subject" is "" and claims contain no names '
+               'of real people or companies and no digits.')
 
 
 @dataclass
@@ -200,8 +203,6 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
             why = "duplicate"
         elif grounded and grounding(text, reference) < GROUND_RATIO:
             why = f"not found in the reference text (only {grounding(text, reference):.0%} of its words)"
-        elif not grounded and re.search(r"\d", text):
-            why = "contains a number but there is no reference text to check it"
         if why:
             rejected.append(f"{text[:60]!r}: {why}")
             continue
@@ -218,7 +219,21 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
                             explain_pattern=pattern, has_figure=bool(re.search(r"\d", text)), order=i))
         vis = " ".join(str(item.get("visual", "")).split())
         visuals[cid] = vis[:300] if vis else local_visual(text)
-    return ReadResult(claims, visuals, True, grounded, llm.name, rejected=rejected)
+    notes = []
+    if not grounded and claims:                       # topic mode: nothing else backs these facts up
+        from modules.reason.verify import verify
+        from modules.voice_library.language import detect_language
+        check = verify(llm, data.get("subject"), [c.text for c in claims], detect_language(topic) or "en")
+        rejected += [f"{claims[i].text[:60]!r}: {why}" for i, why in check.drop.items()]
+        kept = [c for i, c in enumerate(claims) if i not in check.drop]
+        new_vis = {}
+        for i, c in enumerate(kept):                  # ids stay AI01, AI02, ... without gaps
+            cid = f"AI{i + 1:02d}"
+            new_vis[cid] = visuals[c.claim_id]
+            kept[i] = replace(c, claim_id=cid, order=i)
+        claims, visuals = kept, new_vis
+        notes = [check.note] if check.note else []
+    return ReadResult(claims, visuals, True, grounded, llm.name, notes=notes, rejected=rejected)
 
 
 def claims_for_duration(t_target_s: float, wpm: float = 165.0, avg_words: float = 18.0) -> int:
