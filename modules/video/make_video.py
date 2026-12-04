@@ -169,8 +169,9 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
                ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None, ai_quota: str = "",
                on_stage: Optional[Callable[[str, str, str], None]] = None,
-               auto_duration: bool = False) -> VideoResult:
-    """auto_duration: ignore `t_target` and take the length of the narration measured with `engine` (60-120 s)."""
+               auto_duration: bool = False, keep_all: bool = False) -> VideoResult:
+    """auto_duration: ignore `t_target` and take the length of the narration measured with `engine` (60-120 s).
+    keep_all: fail before rendering instead of leaving a claim out (the user edited the script by hand)."""
     out_path = Path(out_path)
     if work_dir is None:                                  # dry run: scratch space only, nothing left behind
         work_dir = out_path.parent / (out_path.stem + "_work") if render else Path(tempfile.mkdtemp(prefix="sfs_"))
@@ -230,6 +231,10 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
             voice = replace(voice, measured_wpm=state["plan_wpm"] / speed)
     if not res.ok:
         return _fail(res, log, _stop_message(res) + _suggestion(res, auto_duration) + (" | " + "; ".join(log) if log else ""))
+
+    if keep_all and len(res.selection.claims) < len(claims):
+        return _fail(res, log, f"{len(claims) - len(res.selection.claims)} scene(s) do not fit: videos last at most 120 s. "
+                               "Shorten or delete some scenes.")
 
     fmt = res.decision.fmt
     total_scenes = len(res.scenes)

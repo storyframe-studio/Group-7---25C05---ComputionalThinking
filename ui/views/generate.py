@@ -14,7 +14,7 @@ LIVE_NOTE = "Each step shows Waiting, Working or Done as the backend reaches it.
 
 def _back() -> None:
     st.session_state["gen_state"] = "idle"
-    st.session_state["view"] = "create"
+    st.session_state["view"] = "studio" if st.session_state.pop("from_edit", False) else "create"
 
 
 def render() -> None:
@@ -24,6 +24,7 @@ def render() -> None:
     left, right = st.columns([1.35, 1], gap="large")
 
     if job is not None:                                           # ---- run the real generation, once
+        ss["from_edit"] = job.keep_all                            # "Back" after a failed edit returns to the editor
         ss["job"] = None                                          # a rerun during the run must not start a second job
         with left:
             tracker = st.empty()

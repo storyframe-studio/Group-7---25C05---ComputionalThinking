@@ -230,6 +230,7 @@ class GenParams:
     use_cache: bool = True                 # Output Cache: reuse the claims of an earlier request for the same topic
     ai_backdrop: str = "off"               # off | cloudflare | pollinations | folder | auto: AI background behind the code-drawn figure (ANIMATION)
     auto_duration: bool = False            # True: the length follows the measured narration; t_target is the estimate
+    keep_all: bool = False                 # edited video: never leave a scene out
 
 
 @dataclass
@@ -338,7 +339,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
                      soft_subtitles=p.subtitles != "off", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops,
-                     ai_quota=ai.quota if ai else "", auto_duration=p.auto_duration,
+                     ai_quota=ai.quota if ai else "", auto_duration=p.auto_duration, keep_all=p.keep_all,
                      glyph_cache=storage.videos_dir().parent / "ai_cache" / "glyphs")
     facts = facts_from_pipeline(res.pipeline, len(claims))
     silent = bool(res.report.get("voice_is_silent")) if res.ok else None

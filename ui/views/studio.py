@@ -1,7 +1,6 @@
-"""Video Studio: preview, a clickable timeline and a read-only properties panel for one project.
+"""Video Studio: preview, a clickable timeline, a properties panel and scene editing (ui/editor.py) for one project.
 
-Everything shown is read from the project's files (see ui/storage.py). There are no editing controls: the
-backend cannot edit a scene, so none is drawn.
+Everything shown is read from the project's files (see ui/storage.py). Editing renders a new video.
 """
 from __future__ import annotations
 
@@ -12,6 +11,7 @@ import math
 import streamlit as st
 
 from ui import components as C
+from ui import editor
 from ui import state as S
 from ui import storage
 from ui.adapters import stage_view, storyboard_scenes, timeline_data
@@ -112,6 +112,10 @@ def render() -> None:
                                    subtitles_note="No .srt file found for this project", include_video=False, framed=False))
         st.caption("Click a scene on the Video track to jump to it in the preview and see its details on the right.")
 
+        html(C.section("Edit"))
+        with st.expander("Edit scenes, voice and subtitles"):
+            editor.panel(proj)
+
     with side:
         html(C.section("Properties"))
         voice = ((rec or {}).get("voice") or {}) if rec else {}
@@ -120,7 +124,7 @@ def render() -> None:
         view = dict(selected, scene=selected["number"]) if selected else None
         note = "Claim links were not saved for this project (made before this UI existed)." if selected and selected["evidence_missing"] else ""
         html(C.property_panel(view, voice, note))
-        st.caption("Read-only: scene editing is not part of the backend yet.")
+        st.caption("To change a scene, use Edit under the timeline.")
 
         html(C.section("Checks"))
         for key, v in crit.items():
