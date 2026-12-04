@@ -39,7 +39,7 @@ ENGINE_HELP = {"silent": "No sound. Timing follows a words-per-minute rule. Work
                "system": "Your operating system's voice (needs pyttsx3). Works offline.",
                "edge": "Natural neural voices (needs edge-tts). ONLINE: the narration text is sent to a Microsoft service."}
 SUBTITLE_MODES = {"burn": "On the video", "short": "Short captions", "track": "Separate track", "off": "Off"}
-SUBTITLE_HELP = {"burn": "Burned into the picture and also saved as a track.",
+SUBTITLE_HELP = {"burn": "Burned into the picture. The .srt file is also saved next to the video.",
                  "short": "1-3 large words at a time on the picture; timing is estimated. The .srt keeps full lines.",
                  "track": "Not drawn on the picture; a subtitle track in the file that players can switch on.",
                  "off": "Not in the video. The .srt file is still saved next to it."}
@@ -337,7 +337,7 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
     res = make_video(text, claims, out, engine=engine, voice=voice, speed=p.speed,
                      reference_text=p.reference if p.source == "text" else "", t_target=p.t_target, budget=p.budget,
                      output_format=OutputFormat(p.fmt), burn_subtitles=p.subtitles in ("burn", "short"),
-                     soft_subtitles=p.subtitles not in ("off", "short"), short_captions=p.subtitles == "short", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
+                     soft_subtitles=p.subtitles == "track", short_captions=p.subtitles == "short", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops,
                      ai_quota=ai.quota if ai else "", auto_duration=p.auto_duration, keep_all=p.keep_all,

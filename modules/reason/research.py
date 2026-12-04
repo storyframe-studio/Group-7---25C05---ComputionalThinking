@@ -12,7 +12,8 @@ the existing flow (claims -> scenes -> voice -> video) is unchanged.
 Project rule "no invented facts": a model's text is not verified, so it is checked and labelled.
   * every sentence must have 8-24 words and be in the language of the question (detect_language);
   * sentences with a digit are dropped (no invented statistics, years or percentages);
-  * duplicates are dropped; at least MIN_SENTENCES must survive, else one retry, else an error;
+  * duplicates are dropped; at least MIN_SENTENCES must survive all checks (fact check too), else one retry,
+    else an error;
   * the UI marks the material "written by AI, not verified" and the project record keeps `content_origin: ai`.
 ASSUMPTION: these checks catch format problems, not wrong facts. The user's review is the real check.
 Privacy: the question (and nothing else) is sent to an online service, only after the user's consent.
@@ -30,6 +31,8 @@ from modules.reason.verify import UNCHECKED_NUMBER, verify
 from modules.voice_library.language import detect_language
 
 MIN_SENTENCES = 8
+RETRY_NOTE = ("Too many sentences of the previous answer failed the checks. Use a year or number only when you are "
+              "sure of it; tell the other facts without digits.")
 ROLES = ("hook", "explain", "example", "summary")
 LANG_NAMES = {"en": "English", "vi": "Vietnamese (tiếng Việt, with full tone marks)"}
 
@@ -122,6 +125,18 @@ def to_text(kept: list[tuple[str, str]]) -> str:
     return "\n\n".join(" ".join(p) for p in paras)
 
 
+def _checked(llm: LLM, subject: str, kept: list, rejected: list, language: str) -> tuple:
+    """(kept, rejected, notes) after the fact check and the claim extractor the pipeline will use."""
+    from modules.video.claims import claims_from_text
+    check = verify(llm, subject, [t for t, _ in kept], language)
+    rejected = rejected + [f"{kept[i][0][:50]!r}: {why.replace(UNCHECKED_NUMBER, 'contains a number that cannot be checked')}"
+                           for i, why in check.drop.items()]
+    kept = [k for i, k in enumerate(kept) if i not in check.drop]
+    usable = {c.text for c in claims_from_text(to_text(kept))}
+    rejected += [f"{t[:50]!r}: the sentence splitter would not keep it" for t, _ in kept if t not in usable]
+    return [(t, r) for t, r in kept if t in usable], rejected, [check.note] if check.note else []
+
+
 def research_topic(question: str, llm: Optional[LLM], *, instructions: str = "", language: Optional[str] = None,
                    t_target_s: float = 90.0) -> ResearchResult:
     """Reference text for `question`. Never raises: a failure comes back as ok=False with a readable error."""
@@ -133,28 +148,23 @@ def research_topic(question: str, llm: Optional[LLM], *, instructions: str = "",
         return ResearchResult(False, language=language, error="Choose an AI provider to research the topic.")
     n = sentence_count(t_target_s)
     best: Optional[tuple] = None
-    try:
-        for attempt in range(2):                          # one retry when too few sentences pass the checks
-            title, kept, rejected, subject = _ask(llm, question, instructions, language, n + 3 * attempt)
-            if best is None or len(kept) > len(best[1]):
-                best = (title, kept, rejected, subject)
-            if len(kept) >= MIN_SENTENCES:
-                break
-    except (AIError, ValueError, KeyError, TypeError) as exc:
-        if best is None:
-            return ResearchResult(False, language=language, provider=llm.name, error=f"The AI could not answer: {exc}")
-    title, kept, rejected, subject = best
-    check = verify(llm, subject, [t for t, _ in kept], language)
-    rejected += [f"{kept[i][0][:50]!r}: {why.replace(UNCHECKED_NUMBER, 'contains a number that cannot be checked')}"
-                 for i, why in check.drop.items()]
-    kept = [k for i, k in enumerate(kept) if i not in check.drop]
-    from modules.video.claims import claims_from_text          # the extractor the pipeline will use on this text
-    usable = {c.text for c in claims_from_text(to_text(kept))}
-    rejected += [f"{t[:50]!r}: the sentence splitter would not keep it" for t, _ in kept if t not in usable]
-    kept = [(t, r) for t, r in kept if t in usable]
+    for attempt in range(2):                   # one retry when too few sentences survive ALL the checks
+        extra = instructions if not attempt else f"{instructions}\n{RETRY_NOTE}".strip()
+        try:
+            title, kept, rejected, subject = _ask(llm, question, extra, language, n + 3 * attempt)
+        except (AIError, ValueError, KeyError, TypeError) as exc:
+            if best is None:
+                return ResearchResult(False, language=language, provider=llm.name, error=f"The AI could not answer: {exc}")
+            break
+        result = (title, *_checked(llm, subject, kept, rejected, language))
+        if best is None or len(result[1]) > len(best[1]):
+            best = result
+        if len(best[1]) >= MIN_SENTENCES:
+            break
+    title, kept, rejected, notes = best
     if len(kept) < MIN_SENTENCES:
         return ResearchResult(False, language=language, provider=llm.name, rejected=rejected,
                               error=f"Only {len(kept)} usable sentence(s) after the checks (need {MIN_SENTENCES}). Try again "
                                     "or rephrase the question.")
     return ResearchResult(True, to_text(kept), title, [t for t, _ in kept], language, llm.name, rejected,
-                          notes=[check.note] if check.note else [])
+                          notes=notes)

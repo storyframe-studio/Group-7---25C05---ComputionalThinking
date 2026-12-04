@@ -111,3 +111,12 @@ def test_extra_instructions_are_passed_and_missing_end_punctuation_is_fixed():
     res = research_topic("Vì sao thiên tài luôn khác biệt?", llm, instructions="Dành cho học sinh lớp 6")
     assert "Dành cho học sinh lớp 6" in llm.calls[0][1]
     assert all(s.endswith(".") for s in res.sentences)
+
+
+def test_retries_when_the_checks_after_writing_leave_too_few_sentences():
+    """A biography: enough sentences are written, but unconfirmed years are dropped afterwards."""
+    dated = [f"Năm {y} ông tiếp tục đảm nhận thêm một nhiệm vụ quan trọng đối với đất nước." for y in (1944, 1954, 1975)]
+    llm = FakeLLM(answer(VI[:7] + dated), answer(VI))
+    res = research_topic("Tiểu sử của một vị tướng nổi tiếng là gì?", llm)
+    assert res.ok and len(llm.calls) == 2 and len(res.sentences) == len(VI)
+    assert "failed the checks" in llm.calls[1][1] and "failed the checks" not in llm.calls[0][1]
