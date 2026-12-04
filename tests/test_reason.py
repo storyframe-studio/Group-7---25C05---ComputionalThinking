@@ -5,6 +5,7 @@ import pytest
 
 from modules.ai import reader
 from modules.ai.net import AIError
+from modules.reason import research as R
 from modules.reason import research_topic
 from modules.reason.research import MIN_SENTENCES, sentence_count, to_text
 from modules.video.claims import claims_from_text
@@ -47,6 +48,7 @@ def answer(texts, roles=None, title="Vì sao thiên tài khác biệt"):
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     monkeypatch.setattr(reader, "SLEEP", lambda s: None)
+    monkeypatch.setattr(R, "wiki_article", lambda subject, language: None)        # no network
 
 
 def test_a_vietnamese_question_gives_vietnamese_material_that_becomes_claims():
@@ -120,3 +122,37 @@ def test_retries_when_the_checks_after_writing_leave_too_few_sentences():
     res = research_topic("Tiểu sử của một vị tướng nổi tiếng là gì?", llm)
     assert res.ok and len(llm.calls) == 2 and len(res.sentences) == len(VI)
     assert "failed the checks" in llm.calls[1][1] and "failed the checks" not in llm.calls[0][1]
+
+
+def test_a_biography_is_written_from_the_article_without_invented_scenes(monkeypatch):
+    asked = []
+    monkeypatch.setattr(R, "wiki_article",
+                        lambda s, lang: asked.append(s) or ("Võ Nguyên Giáp", "Võ Nguyên Giáp sinh năm 1911."))
+    llm = FakeLLM(answer(VI))
+    assert research_topic("Tạo video 70 giây về tiểu sử của Đại tướng Võ Nguyên Giáp", llm).ok
+    system, user = llm.calls[0]
+    assert asked == ["Đại tướng Võ Nguyên Giáp"]
+    assert "biography" in system and '"example"' not in system and "sinh năm 1911" in user
+
+
+def test_other_questions_keep_the_explainer_prompt():
+    llm = FakeLLM(answer(VI))
+    research_topic("Vì sao thiên tài luôn khác biệt?", llm)
+    assert '"example"' in llm.calls[0][0] and "SOURCE" not in llm.calls[0][1]
+
+
+def test_a_sentence_that_repeats_another_is_dropped():
+    long = "Trong một buổi họp, ông chỉ ra trên bản đồ vị trí các căn cứ biên giới cần củng cố."
+    short = "Ông chỉ ra vị trí các căn cứ biên giới cần củng cố."
+    res = research_topic("Vì sao thiên tài luôn khác biệt?", FakeLLM(answer(VI + [long, short])))
+    assert long in res.sentences and short not in res.sentences
+
+
+def test_the_reader_neither_repeats_nor_pads_a_short_reference():
+    long = "Trong một buổi họp, ông chỉ ra trên bản đồ vị trí các căn cứ biên giới cần củng cố."
+    short = "Ông chỉ ra vị trí các căn cứ biên giới cần củng cố."
+    texts = VI[:7] + [long, short]
+    llm = FakeLLM(json.dumps({"scenes": [{"claim": t} for t in texts]}, ensure_ascii=False))
+    res = reader.read_input("Thiên tài", " ".join(VI[:7] + [long]), llm, n_scenes=11)
+    assert [c.text for c in res.claims] == VI[:7] + [long]
+    assert "between 6 and" not in llm.calls[0][0] and "between 8 and" in llm.calls[0][0]

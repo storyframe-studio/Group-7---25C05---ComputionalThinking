@@ -20,6 +20,7 @@ from typing import Optional
 from modules.ai.llm import LLM
 from modules.ai.net import AIError
 from modules.scene_segmenter.segmenter import Claim
+from modules.voice_segmenter.segmenter import split_sentences
 
 MIN_CLAIMS = 6
 MIN_WORDS, MAX_WORDS = 8, 24
@@ -82,6 +83,13 @@ def grounding(claim: str, reference: str) -> float:
     ref = set(_tokens(reference))
     toks = _tokens(claim)
     return sum(t in ref for t in toks) / len(toks) if toks else 0.0
+
+
+def repeats(a: str, b: str) -> bool:
+    """One sentence only retells the other: nearly all words of the shorter are in the longer, which adds either
+    several words or the shorter adds none. Sentences that differ by one swapped word are not repeats."""
+    short, long = sorted((set(_tokens(a)), set(_tokens(b))), key=len)
+    return bool(short) and len(short & long) / len(short) >= 0.9 and (len(long - short) >= 3 or short <= long)
 
 
 def local_visual(text: str) -> str:
@@ -181,7 +189,10 @@ _PATTERNS = {"cause_effect", "comparison", "step_by_step", "trend", "analogy"}
 
 
 def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult:
-    system = SYSTEM.format(n_lo=max(MIN_CLAIMS, n_scenes - 1), n_hi=n_scenes + 3, long_w=15, max_w=MAX_WORDS,
+    n_lo = max(MIN_CLAIMS, n_scenes - 1)
+    if reference.strip():                  # asking for more scenes than there are sentences makes the model repeat
+        n_lo = max(MIN_CLAIMS, min(n_lo, len(split_sentences(reference))))
+    system = SYSTEM.format(n_lo=n_lo, n_hi=n_scenes + 3, long_w=15, max_w=MAX_WORDS,
                            claim_rule=_RULE_REF if reference.strip() else _RULE_TOPIC)
     user = f"TOPIC / REQUEST:\n{topic.strip()}\n\n" + (f"REFERENCE TEXT:\n{reference.strip()}\n" if reference.strip()
                                                        else "REFERENCE TEXT: (none)\n")
@@ -199,7 +210,7 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
         why = ""
         if not MIN_WORDS <= n <= MAX_WORDS:
             why = f"{n} words (need {MIN_WORDS}-{MAX_WORDS})"
-        elif text.lower() in seen:
+        elif text.lower() in seen or any(repeats(text, c.text) for c in claims):
             why = "duplicate"
         elif grounded and grounding(text, reference) < GROUND_RATIO:
             why = f"not found in the reference text (only {grounding(text, reference):.0%} of its words)"
