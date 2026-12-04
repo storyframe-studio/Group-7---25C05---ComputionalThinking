@@ -36,6 +36,8 @@ def smooth(f: float) -> float:
 ENABLED = True                          # module switch: False = every scene is filmed with a static wide shot
 KINDS = ("static", "push_in", "pull_out", "pan")
 Z_WIDE, Z_MEDIUM, Z_CLOSE = 1.0, 1.10, 1.18
+CUT_S = 2.2                             # fast cuts: aimed length of one shot (assumption)
+CUT_FIGURE, CUT_PROP = 1.4, 1.15        # fast cuts: zoom of the close shot on the figure / on the objects
 SHAKE_S, SHAKE_HZ, SHAKE_PX = 0.35, 14.0, 6.0
 FEATHER_PX = 24                         # the zoomed stage blends into the fixed header over this many rows
 MAX_ZOOM = 1.6
@@ -53,6 +55,9 @@ class CameraPlan:
     shake: float = 1.0                  # shake strength (0 = never shake)
     impacts: tuple = field(default_factory=tuple)     # seconds; filled by the renderer from the layers
 
+    focus: tuple = field(default_factory=tuple)       # (figure point, objects point), for fast cuts
+    shots: tuple = field(default_factory=tuple)       # fast cuts: equal-length CameraPlans, hard cuts between them
+
     def __post_init__(self):
         if self.kind not in KINDS:
             raise ValueError(f"unknown camera kind {self.kind!r}; known: {', '.join(KINDS)}")
@@ -63,6 +68,11 @@ class CameraPlan:
     # ---- where the camera looks at time t
     def state(self, t: float, dur: float) -> tuple[float, float, float, float, float]:
         """(zoom, anchor x, anchor y, shake dx, shake dy) at time t of a scene of `dur` seconds."""
+        if self.shots:
+            length = max(dur, 1e-6) / len(self.shots)
+            i = min(len(self.shots) - 1, max(0, int(t / length)))
+            local = tuple(x - i * length for x in self.impacts)
+            return replace(self.shots[i], impacts=local, shake=self.shake).state(t - i * length, length)
         f = smooth(min(1.0, max(0.0, t / max(dur, 1e-6))))
         if self.kind == "static":
             f = 0.0
@@ -96,7 +106,7 @@ class CameraPlan:
         return x0, y0, x0 + bw, y0 + bh
 
     def moves(self) -> bool:
-        return self.kind != "static" or self.z0 != 1.0 or (self.shake > 0 and bool(self.impacts))
+        return bool(self.shots) or self.kind != "static" or self.z0 != 1.0 or (self.shake > 0 and bool(self.impacts))
 
     def apply(self, img: Image.Image, t: float, dur: float, region: tuple[int, int, int, int]) -> Image.Image:
         """Film `img` (RGB, the composited scene) through the camera. Returns a new image; outside the
@@ -120,7 +130,7 @@ class CameraPlan:
 IMPACT_ACTIONS = ("surprised", "jump", "cheer", "idea", "angry")
 
 
-def plan_camera(index: int, role: str, energy: float, fx: float, cx: float, gy: float, *,
+def _plan(index: int, role: str, energy: float, fx: float, cx: float, gy: float, *,
                 pose: str = "point", actor: bool = True) -> CameraPlan:
     """The shot of one scene, by fixed rules (no AI, deterministic).
 
@@ -152,6 +162,40 @@ def plan_camera(index: int, role: str, energy: float, fx: float, cx: float, gy: 
         return CameraPlan("push_in", start, start + 0.07, *prop, *prop, shake=shake)
     z = max(start, Z_MEDIUM)
     return CameraPlan("pan", z, z, *fig, *prop, shake=shake)
+
+
+def plan_camera(index: int, role: str, energy: float, fx: float, cx: float, gy: float, *,
+                pose: str = "point", actor: bool = True) -> CameraPlan:
+    """The shot of one scene (rules in `_plan`), with the two points fast cuts may look at."""
+    plan = _plan(index, role, energy, fx, cx, gy, pose=pose, actor=actor)
+    if not ENABLED:
+        return plan
+    objects = (float(cx), float(gy) - 120.0)
+    return replace(plan, focus=((float(fx), float(gy) - 190.0) if actor else objects, objects))
+
+
+def _centre(target: float, lo: float, hi: float, z: float) -> float:
+    """The anchor that puts `target` in the middle of a zoom-z crop of [lo, hi] (CameraPlan.box clamps it)."""
+    return target if z <= 1.0 else lo + (target - lo - (hi - lo) / (2 * z)) / (1 - 1 / z)
+
+
+def fast_cuts(plan: CameraPlan, index: int, dur: float,
+              region: tuple[int, int, int, int] = (0, 100, 1280, 600)) -> CameraPlan:
+    """Film the scene as several shots: wide, close on the figure, closer on the objects. Each scene starts the
+    cycle one step later. A scene too short for two shots, or without focus points, keeps its plan."""
+    n = round(dur / CUT_S)
+    if n < 2 or not plan.focus:
+        return plan
+    figure, objects = plan.focus
+    cycle = ((Z_WIDE, objects), (CUT_FIGURE, figure), (CUT_PROP, objects))
+    shots = []
+    for k in range(n):
+        z, (x, y) = cycle[(index + k) % len(cycle)]
+        left, top, right, bottom = region
+        x, y = _centre(x, left, right, z), _centre(y, top, bottom, z)
+        x, y = min(right, max(left, x)), min(bottom, max(top, y))
+        shots.append(CameraPlan("push_in", z, z + 0.04, x, y, x, y, shake=plan.shake))
+    return replace(plan, shots=tuple(shots))
 
 
 def stage_region(size: tuple[int, int], header_h: int, sub_h: int) -> tuple[int, int, int, int]:

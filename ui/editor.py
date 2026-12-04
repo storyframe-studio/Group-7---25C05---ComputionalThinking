@@ -127,7 +127,9 @@ def panel(proj: dict) -> None:
         agreed = st.checkbox("I agree to send my text to online services (AI and/or Edge voice)", key="edit_consent")
 
     text, problems = prepare(lines)
-    changed = (lines != original or voice_id != old_voice or abs(speed - old_speed) > 1e-9 or subs != old_subs)
+    old_cuts = bool(options.get("fast_cuts", False))
+    cuts = animation and st.checkbox("Fast cuts", value=old_cuts, key=f"w_edit_cuts_{proj['id']}")
+    changed = (cuts != old_cuts or lines != original or voice_id != old_voice or abs(speed - old_speed) > 1e-9 or subs != old_subs)
     seconds = estimate_seconds(lines, voices[voice_id].planning_wpm(speed))
     st.caption(f"About {seconds} s (estimate). Videos must last 60-120 s; no scene is dropped to make it fit.")
     if not (record.get("options", {}).get("ai_image", "off") == "off"):
@@ -143,7 +145,7 @@ def panel(proj: dict) -> None:
             t_target=seconds, budget=requested.get("budget"), voice_id=voice_id, speed=float(speed), engine_kind=engine,
             allow_online=agreed and online, subtitles=subs, topic_aware=bool(options.get("topic_aware", True)),
             language=language, quality=options.get("quality", ss["quality"]), ai_online=agreed and animation,
-            ai_director=ai, ai_backdrop=ai, auto_duration=True, keep_all=True, content_origin=record.get("content_origin", "user"))
+            ai_director=ai, ai_backdrop=ai, fast_cuts=cuts, auto_duration=True, keep_all=True, content_origin=record.get("content_origin", "user"))
     left, right = st.columns(2)
     with left:
         btn("Undo all changes", key="edit_reset", on_click=_reset)

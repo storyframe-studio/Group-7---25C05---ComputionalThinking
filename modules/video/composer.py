@@ -45,6 +45,7 @@ class Style:
     sub_h: int = 120                       # bottom band kept free for subtitles
     min_font: int = 26                     # ASSUMPTION: minimum label height at 720p
     max_font: int = 40
+    fast_cuts: bool = False                # ANIMATION: several camera shots per scene (camera.fast_cuts)
     bg_top: tuple = (247, 248, 252)
     bg_bottom: tuple = (226, 233, 246)
     ink: tuple = (28, 34, 48)

@@ -308,9 +308,12 @@ class TopicScene:
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> LayerRenderer:
         layers = self.build_layers(duration_s, audio_s, st)
-        return LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
-                                           claim_text=self.claim_text, layout=self.layout, camera=self.camera_plan(index, st)),
-                             duration_s, st)
+        renderer = LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
+                                               claim_text=self.claim_text, layout=self.layout,
+                                               camera=self.camera_plan(index, st)), duration_s, st)
+        if st.fast_cuts:
+            renderer.cut(index)
+        return renderer
 
     def camera_plan(self, index: int, st: Style):
         """The shot of this scene (modules/video/camera.py): towards the figure and the objects of this scene."""

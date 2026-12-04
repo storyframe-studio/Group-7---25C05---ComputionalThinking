@@ -413,7 +413,10 @@ class AnimatedScene:
         for layer in self.layers:                      # the jointed figure moves its mouth with the real audio length
             if hasattr(layer, "audio_s"):
                 layer.audio_s = audio_s
-        return LayerRenderer(self, duration_s, st)
+        renderer = LayerRenderer(self, duration_s, st)
+        if st.fast_cuts:
+            renderer.cut(index)
+        return renderer
 
 
 class LayerRenderer:
@@ -426,6 +429,12 @@ class LayerRenderer:
         plan = getattr(scene, "camera", None)
         self.camera = cam.with_impacts(plan, cam.collect_impacts(scene.layers, self.dur)) if plan is not None else None
         self.region = cam.stage_region(st.size, st.header_h, st.sub_h)
+
+    def cut(self, index: int) -> None:
+        """Replace the scene's one shot by fast cuts."""
+        if self.camera is not None:
+            from modules.video.camera import fast_cuts
+            self.camera = fast_cuts(self.camera, index, self.dur, self.region)
 
     def _variant(self, i: int, layer: Layer, rot: float, sc: float, sy: float, a: float) -> Image.Image:
         key = (i, round(rot * 2) / 2, round(sc, 2), round(sy, 2), round(a, 2))

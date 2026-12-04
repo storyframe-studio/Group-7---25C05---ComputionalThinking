@@ -24,6 +24,7 @@ from modules.pipeline.pipeline import run_pipeline
 from modules.pipeline.sample_claims import TOPIC_LABELS, get_sample_claims, pack_language, topic_keys
 from modules.providers import edge_tts_provider as tts_engine
 from modules.router.router import Request
+from modules.video.composer import Style
 from modules.video.claims import claims_from_text
 from modules.video.make_video import UNAVAILABLE_MODES, make_video
 from modules.video.render import DEFAULT_QUALITY, QUALITY_PROFILES
@@ -232,6 +233,7 @@ class GenParams:
     ai_backdrop: str = "off"               # off | cloudflare | pollinations | folder | auto: AI background behind the code-drawn figure (ANIMATION)
     auto_duration: bool = False            # True: the length follows the measured narration; t_target is the estimate
     keep_all: bool = False                 # edited video: never leave a scene out
+    fast_cuts: bool = False                # ANIMATION: cut between wide and close shots inside a scene
 
 
 @dataclass
@@ -260,6 +262,7 @@ def _record(p: GenParams, pid: str, voice, engine_name: str, res, facts: dict, n
                   **({"pitch": f"{p.pitch_hz:+d} Hz"} if p.pitch_hz else {}), **({"mood": p.voice_mood} if p.voice_mood else {})},
         "requested": {"format": p.fmt, "t_target": p.t_target, "budget": p.budget},
         "options": {"subtitles": p.subtitles, "topic_aware": p.topic_aware, "quality": p.quality,
+                    **({"fast_cuts": True} if p.fast_cuts else {}),
                     **({"ai_read": p.ai_read, "ai_image": p.ai_image} if (p.ai_read, p.ai_image) != ("off", "off") else {})},
         "pipeline": facts,
         "claims": [{"claim_id": c.claim_id, "text": c.text, "facet": c.facet, "importance": c.importance}
@@ -332,11 +335,12 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
                               *(() if p.quality == DEFAULT_QUALITY else (p.quality,)),      # default keeps the ids of older videos
                               *(() if ai is None else (p.ai_read, p.ai_image, " ".join(c.text for c in claims))),
                               *(() if backdrops is None else ("backdrop", p.ai_backdrop)),
-                              *(("auto-duration",) if p.auto_duration else ()))
+                              *(("auto-duration",) if p.auto_duration else ()),
+                              *(("fast-cuts",) if p.fast_cuts else ()))
     out = storage.videos_dir() / f"{pid}.mp4"
     res = make_video(text, claims, out, engine=engine, voice=voice, speed=p.speed,
                      reference_text=p.reference if p.source == "text" else "", t_target=p.t_target, budget=p.budget,
-                     output_format=OutputFormat(p.fmt), burn_subtitles=p.subtitles in ("burn", "short"),
+                     output_format=OutputFormat(p.fmt), style=Style(fast_cuts=p.fast_cuts), burn_subtitles=p.subtitles in ("burn", "short"),
                      soft_subtitles=p.subtitles == "track", short_captions=p.subtitles == "short", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops,
