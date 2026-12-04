@@ -8,8 +8,10 @@ plan) and, when it looks tight or wasteful, must be confirmed before Create Vide
 SIMPLIFIED (team leader's request: fewer interactions):
   * Step 1: the AI provider list is folded away (Auto by default), the consent tick sits next to the Research button,
     and the ready-made examples only show while the form is still empty.
-  * Step 4: the visible choices are a PRESET (Quick / Standard / Best = duration + video quality) and ONE switch
-    "Use AI". Everything else (subtitles, speed, voice engine, every AI detail, extra instructions) is under "Advanced".
+  * Step 4: the visible choices are the video quality and, for infographics, ONE switch "Use AI". Everything else
+    (subtitles, speed, voice engine, AI details, extra instructions) is under "Advanced".
+  * The duration is never set by hand (ui/duration.py): a length typed in the question, else it follows the script.
+  * ANIMATION uses AI automatically (ANIMATION_AI below); the infographic AI choices are kept for infographics.
   * ONE consent tick covers every online service (AI and the Edge voice). It appears only when something online is on.
 
 Everything that is not one of these answers has a sensible default. The language is not asked: it is detected from the
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from core.config import DEFAULT_T_TARGET
 from modules.budget_validation import (BudgetStatus, MAX_BUDGET, can_proceed, confirmation_prompt, parse_budget,
                                        suggestions, validate_budget)
 from modules.video.render import QUALITY_PROFILES
@@ -30,6 +33,7 @@ from modules.voice_library.library import LANGUAGES
 from ui import components as C
 from ui import runner
 from ui import state as S
+from ui.duration import estimate_seconds, requested_seconds
 from ui.adapters import MAX_WORDS, count_words, estimate_from_facts, has_blocking, short_title, validate_inputs
 from ui.widgets import btn, card_button, html, rerun, stretch
 
@@ -43,11 +47,11 @@ FORMATS = [   # (value, title, icon, text, bullets)
      ["Cut-out character with keyframe motion", "Motion that follows the topic"]),
 ]                                                  # HYBRID is not built in the backend, so it is not offered
 
-# preset -> (label, hint, duration in seconds, video quality key). Picking one sets duration and quality together;
-# both can still be fine-tuned under "Advanced".
-PRESETS = {"quick": ("Quick", "60 s · 480p", 60, "draft"),
-           "standard": ("Standard", "90 s · 720p", 90, "standard"),
-           "best": ("Best", "90 s · 1080p", 90, "high")}
+QUALITY_SHORT = {"draft": "480p", "standard": "720p", "high": "1080p"}
+
+# ANIMATION: nothing to choose. Reading and directing: Gemini, Groq, Pollinations. Background: Cloudflare, then
+# Pollinations, then the code-drawn one.
+ANIMATION_AI = {"ai_read": "auto", "ai_director": "auto", "ai_image": "off", "ai_backdrop": "auto", "topic_aware": True}
 
 # What the single "Use AI" switch turns on. Pictures and backgrounds need a key or are slow, so they stay in Advanced.
 AI_ON = {"ai_read": "auto", "ai_director": "auto", "ai_image": "off", "ai_backdrop": "off"}
@@ -89,7 +93,8 @@ def _run_research() -> None:
     ss = st.session_state
     ss["research_pending"] = False
     with st.spinner("Researching your question with AI… (usually 10–60 s)"):
-        res = runner.research(ss["topic"], ss["instructions"], ss["research_ai"], float(ss["duration"]))
+        res = runner.research(ss["topic"], ss["instructions"], ss["research_ai"],
+                              float(requested_seconds(ss["topic"])[0] or DEFAULT_T_TARGET))
     ss["research_info"] = {"ok": res.ok, "provider": res.provider, "error": res.error, "rejected": len(res.rejected),
                            "sentences": len(res.sentences), "title": res.title, "notes": res.notes}
     if res.ok:
@@ -204,13 +209,9 @@ def _on_auto_budget() -> None:
     st.session_state["budget_confirmed"] = ""
 
 
-def _on_preset() -> None:
-    """A preset sets duration and video quality together (both can still be changed under Advanced)."""
-    S.sync("preset")
-    _, _, duration, quality = PRESETS[st.session_state["preset"]]
-    S.put("duration", duration)
-    S.put("quality", quality)
-    st.session_state["budget_confirmed"] = ""             # the duration moves the cost bounds: a new decision
+def _on_quality() -> None:
+    S.sync("quality")
+    st.session_state["budget_confirmed"] = ""
 
 
 def _on_use_ai() -> None:
@@ -229,6 +230,7 @@ def _on_online() -> None:
 def _start() -> None:
     ss = st.session_state
     lang = ss["language"]
+    eff = _effective(ss)
     budget = None if ss["auto_budget"] else parse_budget(ss["budget_text"]).value
     if not ss["auto_budget"] and budget is None:           # the button is disabled in this case; never start on a bad budget
         return
@@ -237,9 +239,10 @@ def _start() -> None:
         pack=ss["pack"] if ss["source"] == "demo" else None, fmt=ss["fmt"], t_target=int(ss["duration"]),
         budget=budget, voice_id=ss[f"voice_{lang}"], speed=float(ss["speed"]),
         engine_kind=ss["engine"], allow_online=bool(ss["allow_online"]), subtitles=ss["subtitles"],
-        topic_aware=bool(ss["topic_aware"]), language=lang, quality=ss["quality"],
-        ai_read=ss["ai_read"], ai_image=ss["ai_image"], ai_online=bool(ss["ai_online"]), ai_folder=ss["ai_folder"].strip(),
-        ai_director=ss["ai_director"], ai_backdrop=ss["ai_backdrop"],
+        topic_aware=bool(eff["topic_aware"]), language=lang, quality=ss["quality"],
+        auto_duration=requested_seconds(ss["topic"])[0] is None,
+        ai_read=eff["ai_read"], ai_image=eff["ai_image"], ai_online=bool(ss["ai_online"]), ai_folder=ss["ai_folder"].strip(),
+        ai_director=eff["ai_director"], ai_backdrop=eff["ai_backdrop"],
         pitch_hz=int(ss["pitch"]) if ss["engine"] == "edge" else 0, voice_mood=ss["voice_mood"] if ss["auto_voice"] else "",
         content_origin=ss["ref_origin"] if ss["source"] == "text" and ss["reference"].strip() else "user")
     ss["gen_state"] = "running"
@@ -258,16 +261,24 @@ def _cached_bounds(*args):
 
 
 # --------------------------------------------------------------------------------------------- helpers
+def _effective(ss) -> dict:
+    """The AI settings really used: fixed for ANIMATION, the user's own choices otherwise (they are not overwritten)."""
+    if ss["fmt"] == "ANIMATION":
+        return dict(ANIMATION_AI)
+    return {k: ss[k] for k in ANIMATION_AI}
+
+
 def _ai_active(ss) -> bool:
     """True when any AI option is on (the "Use AI" switch always shows the real state)."""
-    return any(ss[k] != "off" for k in AI_KEYS)
+    eff = _effective(ss)
+    return any(eff[k] != "off" for k in AI_KEYS)
 
 
 def _ai_online_needed(ss) -> bool:
     """True when an AI option that sends text to an online service is on."""
-    return (ss["ai_read"] != "off" or ss["ai_image"] in ("pollinations", "cloudflare")
-            or (ss["fmt"] == "ANIMATION" and ss["ai_director"] != "off")
-            or (ss["fmt"] == "ANIMATION" and ss["topic_aware"] and ss["ai_backdrop"] in ("pollinations", "cloudflare")))
+    eff = _effective(ss)
+    return (eff["ai_read"] != "off" or eff["ai_image"] in ("pollinations", "cloudflare")
+            or (ss["fmt"] == "ANIMATION" and eff["ai_director"] != "off"))
 
 
 def _setup() -> dict:
@@ -292,7 +303,10 @@ def _setup() -> dict:
     cast = runner.cast_voice(lib, ss["language"], ss["topic"], texts, ss["instructions"])
     if ss["auto_voice"] and ss["cast_applied"] != (ss["language"],) + cast.key:
         _apply_cast(ss["language"], cast)                # the topic (or language) changed: follow it
-    return {"lib": lib, "lib_error": lib_error, "claims": claims, "ctexts": ctexts, "detected": detected, "cast": cast}
+    asked = requested_seconds(ss["topic"])
+    voice = lib.get(ss[f"voice_{ss['language']}"])
+    ss["duration"] = asked[0] or estimate_seconds(ctexts, voice.planning_wpm(float(ss["speed"])))
+    return {"lib": lib, "lib_error": lib_error, "claims": claims, "ctexts": ctexts, "detected": detected, "cast": cast, "asked": asked}
 
 
 def _validate(ctx: dict, *, final: bool) -> list[dict]:
@@ -301,7 +315,7 @@ def _validate(ctx: dict, *, final: bool) -> list[dict]:
     kw = dict(topic=ss["topic"], instructions=ss["instructions"] if final else "",
               reference=ss["reference"] if ss["source"] == "text" else "", source=ss["source"], claims_text=ctx["ctexts"],
               voice_language=ss["language"], upload_error=ss["upload_error"], detected_language=ctx["detected"],
-              ai_reads=ss["ai_read"] != "off")
+              ai_reads=_effective(ss)["ai_read"] != "off")
     if final:
         msgs = validate_inputs(ffmpeg_ok=runner.ffmpeg_ok(), online_ok=bool(ss["allow_online"]), engine_kind=ss["engine"],
                                ai_online_needed=_ai_online_needed(ss), ai_online_ok=bool(ss["ai_online"]), **kw)
@@ -492,11 +506,6 @@ def _budget_input(ctx: dict):
 def _advanced(ctx: dict) -> None:
     """Everything that has a good default. Order: video, voice, AI details, extras."""
     ss = st.session_state
-    st.slider("Duration (seconds)", 60, 120, key=S.seed("duration"), on_change=S.sync, args=("duration",), step=5,
-              help="The video must last 60–120 s. The result may miss the target by at most 5 %.")
-    st.radio("Video quality", list(runner.QUALITY_LABELS), key=S.seed("quality"), on_change=S.sync, args=("quality",), horizontal=True,
-             format_func=runner.QUALITY_LABELS.get, help="\n\n".join(f"{k}: {v}" for k, v in runner.QUALITY_HELP.items()))
-    st.caption(QUALITY_PROFILES[ss["quality"]].note)
     st.radio("Subtitles", list(runner.SUBTITLE_MODES), key=S.seed("subtitles"), on_change=S.sync, args=("subtitles",), horizontal=True,
              format_func=runner.SUBTITLE_MODES.get, help="\n".join(f"{runner.SUBTITLE_MODES[k]}: {v}" for k, v in runner.SUBTITLE_HELP.items()))
     st.slider("Speaking speed", 0.75, 1.25, key=S.seed("speed"), on_change=S.sync, args=("speed",), step=0.05, format="%.2fx",
@@ -511,7 +520,8 @@ def _advanced(ctx: dict) -> None:
         if not runner.edge_installed():
             html(C.alert("warn", "edge-tts is not installed", "Run  pip install edge-tts  or choose another engine."))
 
-    if _ai_active(ss):                                       # AI details only matter once the AI switch is on
+    animation = ss["fmt"] == "ANIMATION"
+    if not animation and _ai_active(ss):                     # AI details only matter once the AI switch is on
         st.markdown("**AI details**")
         st.radio("AI reads my input", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_read"), on_change=S.sync, args=("ai_read",), horizontal=True,
                  format_func={"off": "Off", "auto": "Auto (Gemini, Groq, Pollinations)", "pollinations": "Pollinations (no key)", "gemini": "Gemini (free key)"}.get,
@@ -523,31 +533,6 @@ def _advanced(ctx: dict) -> None:
                       "<claim id>.png in a folder (the prompt kit comes from the command line: --export-kit). Text on screen is still drawn by code.")
         if ss["ai_image"] == "folder":
             st.text_input("Folder with the pictures", key=S.seed("ai_folder"), on_change=S.sync, args=("ai_folder",))
-        if ss["fmt"] == "ANIMATION":
-            st.radio("AI director (stick figure gestures + objects)", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_director"),
-                     on_change=S.sync, args=("ai_director",), horizontal=True,
-                     format_func={"off": "Off", "auto": "Auto (Gemini, Groq, Pollinations)", "pollinations": "Pollinations (no key)",
-                                  "gemini": "Gemini (free key)"}.get,
-                     help="An AI reads the narration of every scene and chooses which gesture the figure makes at which word "
-                          "(point, think, idea, shrug...) and, with the topic-aware engine, which code-drawn objects fit the "
-                          "scene (useful for unusual topics). It only picks from fixed lists; if it fails the defaults are used.")
-            if ss["topic_aware"]:
-                st.radio("AI background (stick figure scenes)", ["off", "cloudflare", "pollinations", "folder"], key=S.seed("ai_backdrop"),
-                         on_change=S.sync, args=("ai_backdrop",), horizontal=True,
-                         format_func={"off": "Off", "cloudflare": "Cloudflare (free key)", "pollinations": "Pollinations (free, slow)",
-                                      "folder": "My own picture"}.get,
-                         help="Only the BACKGROUND becomes an AI picture: one per topic (economy, sleep, nature...), made once and reused "
-                              "by later videos, varied a little per video by code. The stick figure, the objects and all text stay drawn by code. "
-                              "My own picture: save it as backdrop_<topic>.png (e.g. backdrop_economy.png) in the folder above.")
-                if ss["ai_image"] != "off" and ss["ai_backdrop"] != "off":
-                    html(C.alert("warn", "AI pictures replace the stick figure", "With “AI picture of each claim” on, scenes are AI pictures "
-                                 "without the stick figure, so the AI background is not used. Turn the AI picture off to keep the figure."))
-                if ss["ai_backdrop"] == "folder" and ss["ai_image"] != "folder":
-                    st.text_input("Folder with the pictures", key=S.seed("ai_folder"), on_change=S.sync, args=("ai_folder",))
-    if ss["fmt"] == "ANIMATION":
-        st.checkbox("Topic-aware visuals", key=S.seed("topic_aware"), on_change=S.sync, args=("topic_aware",),
-                    help="On: objects and motion follow the topic. Off: the generic stick figure with six standard props. "
-                         "Also used when AI pictures could not be made for every scene.")
     st.text_area("Extra instructions (optional)", key=S.seed("instructions"), on_change=S.sync, args=("instructions",), height=70,
                  placeholder="e.g. keep a friendly tone, focus on everyday examples")
 
@@ -563,19 +548,28 @@ def _step_budget(ctx: dict) -> None:
     check = _budget_input(ctx) if not ss["auto_budget"] else None
 
     html(C.section("Video"))
-    st.radio("Preset", list(PRESETS), key=S.seed("preset"), on_change=_on_preset, horizontal=True, label_visibility="collapsed",
-             format_func=lambda k: f"{PRESETS[k][0]} · {PRESETS[k][1]}",
-             help="A preset sets the duration and the video quality together. Fine-tune them under Advanced.")
-    ss["w_use_ai"] = _ai_active(ss)                           # the switch always shows the real state of the AI options
-    st.toggle("Use AI (recommended)", key="w_use_ai", on_change=_on_use_ai,
-              help="On: an AI reads your topic and material and writes the claims, and (animation) chooses the stick figure's "
-                   "gestures. Off: everything is built by code from your text. Pictures and backgrounds are under Advanced.")
+    st.radio("Video quality", list(runner.QUALITY_LABELS), key=S.seed("quality"), on_change=_on_quality, horizontal=True,
+             label_visibility="collapsed", format_func=QUALITY_SHORT.get,
+             help="\n\n".join(f"{k}: {v}" for k, v in runner.QUALITY_HELP.items()))
+    st.caption(QUALITY_PROFILES[ss["quality"]].note)
+    asked, clamped, typed = ctx["asked"]
+    if clamped:
+        html(C.alert("warn", f"Duration set to {asked} s", f"You asked for {typed} s; videos last 60–120 s."))
+    st.caption(f"Duration: {asked} s, as written in your question." if asked else
+               f"Duration: about {ss['duration']} s (estimate). It follows the narration measured when the video is made.")
+    if ss["fmt"] == "ANIMATION":
+        st.caption("AI is automatic for animation: it reads your input, directs the figure and draws the background.")
+    else:
+        ss["w_use_ai"] = _ai_active(ss)                       # the switch always shows the real state of the AI options
+        st.toggle("Use AI (recommended)", key="w_use_ai", on_change=_on_use_ai,
+                  help="On: an AI reads your topic and material and writes the claims. Off: everything is built by code "
+                       "from your text. Pictures are under Advanced.")
     if ss["engine"] == "edge" or _ai_online_needed(ss):       # one consent for every online service, shown only when needed
         st.checkbox(CONSENT, key=S.seed("ai_online"), on_change=_on_online,
                     help="The narration text goes to a Microsoft service (Edge voice) and your topic and text go to the AI "
                          "provider. Do not send private or sensitive text (report R7 / AI tool policy).")
 
-    with st.expander("Advanced (duration, subtitles, voice engine, AI details, instructions)"):
+    with st.expander("Advanced (subtitles, voice engine, AI details, instructions)"):
         _advanced(ctx)
 
     msgs = _validate(ctx, final=True)
@@ -587,14 +581,14 @@ def _step_budget(ctx: dict) -> None:
     if check is not None and check.value is None:
         est = {"status_key": "pending", "status_text": "Enter a valid budget", "can_start": False, "blocking": False,
                "messages": ["The cost is shown as soon as the budget above is valid."]}
-    if facts is None and ss["topic"].strip() and ss["ai_read"] != "off" and ss["source"] == "text" and not ss["reference"].strip():
+    if facts is None and ss["topic"].strip() and _effective(ss)["ai_read"] != "off" and ss["source"] == "text" and not ss["reference"].strip():
         est = {"status_key": "pending", "status_text": "Estimated after the AI reads your topic", "can_start": True,
                "blocking": False, "messages": ["The cost is planned after the AI has written the claims."]}
     html(C.section("Your video"))
     voice = ctx["lib"].get(ss[f"voice_{lang}"])
     mood = ctx["cast"].label if ss["auto_voice"] else "Voice picked by you"
     html(C.badges([(short_title(ss["topic"], 48) or "—", "accent"), (ss["fmt"].title(), "info"), (voice.name, "neutral"), (mood, "neutral"),
-                   (f"{int(ss['duration'])} s", "neutral"), (runner.QUALITY_LABELS[ss["quality"]], "neutral"),
+                   (f"{'' if ctx['asked'][0] else '~'}{int(ss['duration'])} s", "neutral"), (runner.QUALITY_LABELS[ss["quality"]], "neutral"),
                    ("AI on" if _ai_active(ss) else "No AI", "neutral"),
                    ("Automatic budget" if check is None else f"{check.value} credits" if check.value else "No budget yet", "neutral")]))
     html(C.budget_card(est))

@@ -190,9 +190,40 @@ class FolderImages:
         return None                                              # not made yet: the scene stays a drawn infographic
 
 
+class FallbackImage:
+    """The first provider that answers. A provider that failed (quota, bad key, offline) is not asked again in this job.
+    Keeps the first provider's `name`, so pictures cached under it are still found; `last` says who really answered."""
+    online = True
+
+    def __init__(self, providers: list):
+        self.providers = list(providers)
+        self.name = self.last = self.providers[0].name
+        self._dead: set[int] = set()
+
+    def fetch(self, key: str, prompt: str, size: tuple[int, int], seed: int) -> Optional[bytes]:
+        error: Optional[AIError] = None
+        for i, provider in enumerate(self.providers):
+            if i in self._dead and i < len(self.providers) - 1:       # the last one is always worth a try
+                continue
+            try:
+                data = provider.fetch(key, prompt, size, seed)
+                self.last = provider.name
+                return data
+            except AIError as exc:
+                error = exc
+                if not exc.content_filtered:
+                    self._dead.add(i)
+        raise error or AIError("image request failed")
+
+
 def make_image_provider(kind: str, folder: Optional[Path] = None) -> Optional[ImageProvider]:
     if kind == "off":
         return None
+    if kind == "auto":                       # Cloudflare first, then Pollinations (also when there is no key)
+        try:
+            return FallbackImage([CloudflareImage(), PollinationsImage()])
+        except AIError:
+            return FallbackImage([PollinationsImage()])
     if kind == "pollinations":
         return PollinationsImage()
     if kind == "cloudflare":

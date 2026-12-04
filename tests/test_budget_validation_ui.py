@@ -11,7 +11,7 @@ APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
 def _step4() -> AppTest:
     at = AppTest.from_file(APP, default_timeout=60)
-    for k, v in dict(view="create", step=4, topic="Why do we need sleep", source="demo", pack="sleep", language="en",
+    for k, v in dict(view="create", step=4, topic="Why do we need sleep, a 90 second video", source="demo", pack="sleep", language="en",
                      fmt="INFOGRAPHIC", engine="silent").items():
         at.session_state[k] = v
     at.run()

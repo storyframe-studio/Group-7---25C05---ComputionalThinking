@@ -118,7 +118,7 @@ class BackdropService:
         if self.provider.online:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             img.save(cached)
-        self.used[domain] = self.provider.name
+        self.used[domain] = getattr(self.provider, "last", self.provider.name)
         return img
 
     def summary(self) -> dict:

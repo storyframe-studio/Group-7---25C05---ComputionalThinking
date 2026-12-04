@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import math
 import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -35,6 +36,8 @@ from core.config import OUTPUT_DIR, PROFILES, VOICE_WPM
 from core.models import MOTION_MODES, OutputFormat, RenderMode
 from modules.pipeline.pipeline import PipelineResult, PipelineStatus, run_pipeline
 from modules.router.router import Request
+from modules.router.router import T_MAX, T_MIN
+from modules.scene_segmenter.segmenter import KEEP_SCRIPT
 from modules.video.animation import AnimatedScene, check_animation, compose_animation_scene
 from modules.video.composer import ComposedScene, Style, check_labels, compose_scene
 from modules.video.render import DEFAULT_QUALITY, QUALITY_PROFILES, RenderError, probe_duration, render_video
@@ -70,11 +73,15 @@ def _stop_message(res: PipelineResult) -> str:
     return f"stopped at {where}: {detail}"
 
 
-def _suggestion(res: PipelineResult) -> str:
+def _suggestion(res: PipelineResult, auto_duration: bool = False) -> str:
     """A concrete way out when the timeline could not reach the target."""
     tl = res.timeline
     if res.status != PipelineStatus.TIMELINE_CHECKS_FAILED or tl is None or not tl.entries:
         return ""
+    if auto_duration:
+        short = tl.total_s < tl.t_target * (1 - TOLERANCE)
+        return (f" Suggestion: the narration lasts about {tl.total_s:.0f} s; "
+                + ("add more material." if short else "shorten the material."))
     if tl.total_s < tl.t_target * (1 - TOLERANCE):
         lo = PROFILES[res.decision.fmt].t_total_min
         fits = max(lo, int(round(tl.total_s / 5.0)) * 5)
@@ -161,7 +168,9 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
                max_adjustments: int = MAX_ADJUSTMENTS, visual_engine: bool = True,
                quality: str = DEFAULT_QUALITY, art=None, visuals: Optional[Mapping[str, str]] = None,
                ai_notes: Sequence[str] = (), director=None, mocap=None, backdrops=None, glyph_cache: Optional[Path] = None, ai_quota: str = "",
-               on_stage: Optional[Callable[[str, str, str], None]] = None) -> VideoResult:
+               on_stage: Optional[Callable[[str, str, str], None]] = None,
+               auto_duration: bool = False) -> VideoResult:
+    """auto_duration: ignore `t_target` and take the length of the narration measured with `engine` (60-120 s)."""
     out_path = Path(out_path)
     if work_dir is None:                                  # dry run: scratch space only, nothing left behind
         work_dir = out_path.parent / (out_path.stem + "_work") if render else Path(tempfile.mkdtemp(prefix="sfs_"))
@@ -179,11 +188,26 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         from modules.voice_library.library import builtin_library
         voice = builtin_library().default(detect_language(" ".join(c.text for c in pool)) or "en")
     emit = on_stage or (lambda *_: None)
+    if auto_duration and pool:
+        from modules.voice_library.language import detect_language
+        if detect_language(" ".join(c.text for c in pool)) in (None, voice.language):   # else: the pipeline says why
+            try:
+                seconds = [recorder([c.text]) for c in pool]               # cached: the timeline reuses these files
+            except (VoiceError, RuntimeError) as exc:
+                return _fail(PipelineResult(request=request), log, f"voice engine failed: {exc}")
+            t_min = PROFILES[output_format or OutputFormat.INFOGRAPHIC].t_min
+            total = sum(max(s, t_min) for s in seconds)
+            request = replace(request, t_target=math.ceil(min(max(total, T_MIN), T_MAX)))      # up: no sentence dropped
+            measured = sum(len(c.text.split()) for c in pool) * 60.0 / sum(seconds)
+            voice = replace(voice, measured_wpm=measured / speed)       # plan with the real rate: keep the script
+            log.append(f"Duration: the narration measures {total:.1f} s at {measured:.0f} wpm "
+                       f"-> {request.t_target} s video")
     for _ in range(max_adjustments + 2):
         recorder.tempo = state["tempo"]
         try:
             res = run_pipeline(request, pool, tts=recorder, pad_s=state["pad"], voice=voice, voice_speed=speed,
-                               unavailable_modes=UNAVAILABLE_MODES, on_stage=on_stage)
+                               unavailable_modes=UNAVAILABLE_MODES, on_stage=on_stage,
+                               **({"selection_algorithm": KEEP_SCRIPT} if auto_duration else {}))
         except (VoiceError, RuntimeError) as exc:                   # engine failure, FFmpeg missing, offline ...
             return _fail(PipelineResult(request=request), log, f"voice engine failed: {exc}")
         if res.ok or res.status != PipelineStatus.TIMELINE_CHECKS_FAILED:
@@ -205,7 +229,7 @@ def make_video(request_text: str, claims: Sequence, out_path: Path, *, engine: S
         if state.get("plan_wpm"):                                   # N1: plan for the corrected rate
             voice = replace(voice, measured_wpm=state["plan_wpm"] / speed)
     if not res.ok:
-        return _fail(res, log, _stop_message(res) + _suggestion(res) + (" | " + "; ".join(log) if log else ""))
+        return _fail(res, log, _stop_message(res) + _suggestion(res, auto_duration) + (" | " + "; ".join(log) if log else ""))
 
     fmt = res.decision.fmt
     total_scenes = len(res.scenes)

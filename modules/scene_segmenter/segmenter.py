@@ -161,11 +161,18 @@ def select_mmr_facet(claims, w_target, p: SegParams = SegParams()) -> Selection:
 
 
 ALGORITHMS = {"D1_greedy": select_greedy, "D2_mmr": select_mmr, "D2f_mmr_facet": select_mmr_facet}
+KEEP_SCRIPT = "keep_script"
 
 
 def select_claims(claims: list[Claim], t_target: float, algorithm: str = "D2f_mmr_facet",
                   params: SegParams = SegParams()) -> Selection:
-    return ALGORITHMS[algorithm](claims, target_words(t_target, params.wpm), params)
+    w_target = target_words(t_target, params.wpm)
+    if algorithm == KEEP_SCRIPT:         # auto duration: the length comes from the script, so keep all of it if it fits
+        total = sum(c.words for c in claims)
+        if total <= w_target + 1e-6:
+            return Selection(sorted(claims, key=lambda c: (c.order, c.claim_id)), total, w_target, KEEP_SCRIPT)
+        algorithm = "D2f_mmr_facet"
+    return ALGORITHMS[algorithm](claims, w_target, params)
 
 
 # ------------------------------------------------------------------- scenes
