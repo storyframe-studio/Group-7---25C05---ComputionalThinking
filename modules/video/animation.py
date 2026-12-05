@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from core.models import Scene
 from modules.video.composer import Style, draw_base
@@ -408,6 +408,8 @@ class AnimatedScene:
     warnings: list[str] = field(default_factory=list)
     overflow: bool = False
     camera: Optional[object] = None                   # camera.CameraPlan; None = static wide shot (as before)
+    pictures: tuple = ()                              # fast cuts: (appear_s, layers) per picture (empty = per layer)
+    breaks: tuple = ()                                # fast cuts: pauses between clauses of the narration, seconds
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> "LayerRenderer":
         for layer in self.layers:                      # the jointed figure moves its mouth with the real audio length
@@ -415,7 +417,7 @@ class AnimatedScene:
                 layer.audio_s = audio_s
         renderer = LayerRenderer(self, duration_s, st)
         if st.fast_cuts:
-            renderer.cut(index)
+            renderer.cut()
         return renderer
 
 
@@ -430,11 +432,50 @@ class LayerRenderer:
         self.camera = cam.with_impacts(plan, cam.collect_impacts(scene.layers, self.dur)) if plan is not None else None
         self.region = cam.stage_region(st.size, st.header_h, st.sub_h)
 
-    def cut(self, index: int) -> None:
-        """Replace the scene's one shot by fast cuts."""
+    def cut(self) -> None:
+        """Fast cuts: punch in once, on a picture, at a moment of the narration (camera.punch_in)."""
         if self.camera is not None:
-            from modules.video.camera import fast_cuts
-            self.camera = fast_cuts(self.camera, index, self.dur, self.region)
+            from modules.video.camera import punch_in
+            self.camera = punch_in(self.camera, self.dur, self._items(), self.region, self.scene.breaks)
+
+    def _items(self) -> list:
+        """[(appear_s or None, box)]: where the figure and each picture show on the frame, for the camera."""
+        items = []
+        for fig in (l for l in self.scene.layers if hasattr(l, "paint")):
+            # head to waist of the main poses at size 1, arm stretched either way, hat on: the legs may leave a shot
+            x, y, k = fig.stage.fx, fig.stage.gy, fig.size
+            items.append((None, (x - 115 * k, y - 295 * k, x + 115 * k, y - 120 * k)))
+        pictures = self.scene.pictures
+        if not pictures:
+            pictures = tuple((next((i / 40 * self.dur for i in range(41) if l.alpha(i / 40) > 0.01), self.dur), (l,))
+                             for l in self.scene.layers if not hasattr(l, "paint"))
+        for appear, layers in pictures:
+            u0 = min(1.0, appear / self.dur + 0.2)                       # after the entrance
+            boxes = [b for u in (u0, max(u0, 0.75), 1.0) if (b := self._ink(layers, u))]
+            if boxes:
+                a, b, c, d = zip(*boxes)
+                items.append((appear, (min(a), min(b), max(c), max(d))))
+        return items
+
+    def _ink(self, layers, u: float) -> Optional[tuple]:
+        """The box of what these layers clearly change on the backdrop at time u (faint glows do not count)."""
+        base = self.scene.base
+        img = base.copy()
+        self._paste(img, layers, u)
+        diff = ImageChops.difference(img.convert("RGB"), base.convert("RGB")).convert("L")
+        return diff.point(lambda v: 255 if v > 40 else 0).getbbox()
+
+    def _paste(self, img: Image.Image, layers, u: float) -> None:
+        index = {id(l): i for i, l in enumerate(self.scene.layers)}
+        for layer in layers:
+            if hasattr(layer, "paint"):                # drawn every frame (stickman.StickmanLayer)
+                layer.paint(img, u, u * self.dur, self.dur)
+                continue
+            a, sc, sy = layer.alpha(u), layer.scale(u), layer.sy(u)
+            if a <= 0.01 or sc <= 0.01 or sy <= 0.01:
+                continue
+            spr = self._variant(index[id(layer)], layer, layer.rot(u), sc, sy, min(1.0, a))
+            img.paste(spr, (int(round(layer.x(u) - spr.width / 2)), int(round(layer.y(u) - spr.height / 2))), spr)
 
     def _variant(self, i: int, layer: Layer, rot: float, sc: float, sy: float, a: float) -> Image.Image:
         key = (i, round(rot * 2) / 2, round(sc, 2), round(sy, 2), round(a, 2))
@@ -458,15 +499,7 @@ class LayerRenderer:
     def frame(self, t: float) -> np.ndarray:
         u = min(1.0, max(0.0, t / self.dur))
         img = self.scene.base.copy()
-        for i, layer in enumerate(self.scene.layers):
-            if hasattr(layer, "paint"):                # drawn every frame (stickman.StickmanLayer)
-                layer.paint(img, u, u * self.dur, self.dur)
-                continue
-            a, sc, sy = layer.alpha(u), layer.scale(u), layer.sy(u)
-            if a <= 0.01 or sc <= 0.01 or sy <= 0.01:
-                continue
-            spr = self._variant(i, layer, layer.rot(u), sc, sy, min(1.0, a))
-            img.paste(spr, (int(round(layer.x(u) - spr.width / 2)), int(round(layer.y(u) - spr.height / 2))), spr)
+        self._paste(img, self.scene.layers, u)
         if self.camera is not None:                    # film the stage; header and subtitle band stay fixed
             img = self.camera.apply(img, u * self.dur, self.dur, self.region)
         return np.asarray(img)

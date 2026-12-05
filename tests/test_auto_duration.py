@@ -21,6 +21,12 @@ APP = str(Path(__file__).resolve().parent.parent / "app.py")
     ("Tạo video 30 giây về lạm phát", 60, True),
     ("Tạo video về lạm phát dài 3 phút", 120, True),
     ("Vì sao giá cả tăng?", None, False),
+    ("Tạo video 60 về hành trình chinh phục thế giới công nghệ của Apple", 60, False),      # unit left out
+    ("Make a video 90 about why we sleep", 90, False),
+    ("Video 45 về giấc ngủ", 60, True),
+    ("Tạo video 360 về Apple", None, False),                  # not a plausible length
+    ("Tạo video 100 sự thật về mèo", None, False),            # a count, not a length
+    ("Tạo video về iPhone 15", None, False),
 ])
 def test_requested_seconds(topic, seconds, clamped):
     got, was_clamped, _ = requested_seconds(topic)

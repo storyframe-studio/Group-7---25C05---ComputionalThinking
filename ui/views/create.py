@@ -524,7 +524,7 @@ def _advanced(ctx: dict) -> None:
     animation = ss["fmt"] == "ANIMATION"
     if animation:
         st.checkbox("Fast cuts", key=S.seed("fast_cuts"), on_change=S.sync, args=("fast_cuts",),
-                    help="Switch between wide and close shots about every 2 seconds.")
+                    help="Cut to a closer shot on a picture as the narration moves on (at most once per scene; some scenes stay wide).")
     if not animation and _ai_active(ss):                     # AI details only matter once the AI switch is on
         st.markdown("**AI details**")
         st.radio("AI reads my input", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_read"), on_change=S.sync, args=("ai_read",), horizontal=True,

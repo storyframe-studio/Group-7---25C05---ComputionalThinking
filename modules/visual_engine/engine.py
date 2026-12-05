@@ -209,6 +209,7 @@ class TopicScene:
     location: Optional[str] = None                             # v4 phase 2: the storyboard place (render: longer fade)
     second: Optional[tuple] = None                             # v4 phase 4: (kind, [(action, word, face)]) of a 2nd figure
     _built: dict = field(default_factory=dict, repr=False)
+    _pictures: dict = field(default_factory=dict, repr=False)   # per built key: (appear_s, layers) of each object
 
     @property
     def objects(self) -> tuple[str, ...]:
@@ -237,6 +238,7 @@ class TopicScene:
         xs = [x0 + slot_w * (i + 0.5) for i in range(n)]
         layers: list[Layer] = []
         self.sync_log = []
+        pictures: list = []
         shows = self._shows(times, D)                          # v4: {object key: [u]} when the figure shows it
         for i, ch in enumerate(self.choices):
             tm = sync.mention_time(times, ch.word_index)
@@ -250,6 +252,7 @@ class TopicScene:
                 if u_show >= ctx.u0 + 0.02:                    # only once it is on screen
                     built = _pulse_layers(built, u_show)
             layers += built
+            pictures.append((ctx.u0 * D, tuple(built)))
             self.sync_log.append({"object": ch.key, "mention_s": None if tm is None else round(tm, 3),
                                   "appear_s": round(ctx.u0 * D, 3), "word": None if ch.word_index is None else times[ch.word_index][0]})
         if self.actor:
@@ -264,6 +267,7 @@ class TopicScene:
                 layers.append(self._second_figure(stage, st, audio_s, duration_s))
         layers.sort(key=lambda l: l.z)
         self._built[key] = layers
+        self._pictures[key] = tuple(pictures)
         return layers
 
     # ---- v4 phase 4: the second figure
@@ -308,11 +312,15 @@ class TopicScene:
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> LayerRenderer:
         layers = self.build_layers(duration_s, audio_s, st)
+        words = sync.word_times(self.narration, min(audio_s, duration_s))
         renderer = LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
                                                claim_text=self.claim_text, layout=self.layout,
-                                               camera=self.camera_plan(index, st)), duration_s, st)
+                                               camera=self.camera_plan(index, st),
+                                               pictures=self._pictures[(round(duration_s, 3), round(audio_s, 3))],
+                                               breaks=tuple(after[1] for word, after in zip(words, words[1:])
+                                                            if word[0][-1] in ",;:")), duration_s, st)
         if st.fast_cuts:
-            renderer.cut(index)
+            renderer.cut()
         return renderer
 
     def camera_plan(self, index: int, st: Style):
