@@ -26,7 +26,7 @@ Cùng địa điểm của storyboard, hoặc cả video khi AI không chia đ�
 5. **Khác nhóm:** 0,8 s đầu cảnh mới, sân khấu cũ lia ra, sân khấu mới lia vào (cả người que trong đó). Header và phụ đề đứng yên.
 
 ## Giai đoạn 2: biểu cảm (làm sau khi bạn xem giai đoạn 1)
-1. Người que quay đầu và người theo vật đang rời đi hoặc đi vào.
+1. Người que quay đầu theo vật đang rời đi hoặc đi vào. Không quay người ra sau: mặt luôn hướng về vật, lùi ra thì đi lùi chậm.
 2. Mỗi cảnh tối đa một lần bước vài bước về phía vật đang được nhắc, rồi về chỗ cũ trước khi hết cảnh. Không bước nếu cảnh quá ngắn hoặc sẽ đè lên vật.
 3. Cảnh xa trôi chậm hơn khi lia (khi bật parallax).
 

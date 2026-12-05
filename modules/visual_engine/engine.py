@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 
 from core.models import Scene
 from modules.video import animation
+from modules.video.camera import pan_s
 from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRenderer, Stage, Track, character_layers)
 from modules.video.stickman import hat_for
 from modules.video.composer import Style
@@ -285,6 +286,8 @@ class TopicScene:
                 fig.step_px = transitions.STEP_PX
                 fig.push_s = m if link.push else 0.0
                 fig.pull_s = m if link.pull else 0.0
+                named = next((e["appear_s"] for e in self.sync_log if e["word"] is not None), None)
+                transitions.plan_visit(fig, named, x1 if s < 0 else x0, D, link)
             if self.second:
                 layers.append(self._second_figure(stage, st, audio_s, duration_s))
         layers.sort(key=lambda l: l.z)
@@ -339,7 +342,8 @@ class TopicScene:
         if self.link:                                          # wide at both joins
             m = transitions.move_s(duration_s)
             camera = replace(camera, settle_in=transitions.CAMERA_IN_S,
-                             settle_out=m + 0.2 if self.link.leaving else transitions.CAMERA_IN_S)
+                             settle_out=m + 0.2 if self.link.leaving else transitions.CAMERA_IN_S,
+                             hold_in=pan_s(duration_s) if self.link.pan else 0.0)
             if self.link.leaving:
                 settled = max(0.0, 1.0 - m / max(duration_s, 1e-6))
         renderer = LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,

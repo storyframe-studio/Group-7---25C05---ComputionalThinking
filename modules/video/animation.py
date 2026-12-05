@@ -509,6 +509,22 @@ class LayerRenderer:
             img = self.camera.apply(img, u * self.dur, self.dur, self.region)
         return np.asarray(img)
 
+    def split(self, t: float) -> Optional[tuple]:
+        """Parallax: (far scenery RGB, stage RGBA) of the unfilmed frame as arrays, for a layered pan; None without
+        planes. No header."""
+        if not self.scene.planes:
+            return None
+        u = min(1.0, max(0.0, t / self.dur))
+        (sky, _), *middle, (front, _) = self.scene.planes
+        back = sky.convert("RGBA")
+        for img, _ in middle:
+            back.alpha_composite(img)
+        layers = Image.new("RGBA", self.scene.base.size, (0, 0, 0, 0))
+        self._paste(layers, self.scene.layers, u)
+        stage = front.copy()
+        stage.alpha_composite(layers)
+        return np.asarray(back.convert("RGB")), np.asarray(stage)
+
     def _frame_planes(self, u: float) -> Image.Image:
         """Parallax: every plane is filmed with its own depth; the figure and the pictures stand on the front one.
         Header and subtitle band come from the unfilmed flat frame."""

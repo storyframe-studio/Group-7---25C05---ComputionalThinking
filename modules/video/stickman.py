@@ -103,6 +103,7 @@ class Pose:
     look: float = 0.0                   # eyes: -1 look down .. +1 look up
     gaze: float = 0.0                   # eyes: -1 look back .. +1 look towards the facing side (at the prop)
     brow: float = 0.0                   # eyebrows: + raised (emphasis, interest), - lowered
+    peek: float = 0.0                   # connected scenes: 0..1 the face turns further towards the objects
 
 
 _NUMERIC = tuple(f.name for f in fields(Pose) if f.name != "expr")
@@ -426,9 +427,14 @@ def add_offsets(p: Pose, d: dict) -> Pose:
 
 # connected scenes: the arm angles and lean of pushing away / pulling in
 PUSH = dict(sh_f=82.0, el_f=10.0, sh_b=68.0, el_b=18.0, lean=13.0, head=-6.0, gaze=1.0, hip_f=24.0, kn_f=18.0,
-            hip_b=-22.0, kn_b=0.0, dx=0.0, dy=0.0)
+            hip_b=-22.0, kn_b=0.0, dx=0.0, dy=0.0, peek=1.0)
 PULL = dict(sh_f=38.0, el_f=96.0, sh_b=18.0, el_b=104.0, lean=-10.0, head=4.0, gaze=1.0, hip_f=20.0, kn_f=0.0,
-            hip_b=-16.0, kn_b=14.0, dx=0.0, dy=0.0)
+            hip_b=-16.0, kn_b=14.0, dx=0.0, dy=0.0, peek=1.0)
+
+
+# connected scenes: one walk to a named object: there, stay, back away (slower than going)
+VISIT_STEPS = (0.7, 0.7, 1.2)
+VISIT_S = sum(VISIT_STEPS)
 
 
 IMPACT_AT = {"surprised": 0.1, "cheer": 0.3, "idea": 0.22, "angry": 0.35}
@@ -668,6 +674,8 @@ class StickmanLayer(Layer):
     push_s: float = 0.0                              # connected scenes: push the old objects out over the last seconds
     pull_s: float = 0.0                              # ... and pull the new ones in over the first seconds
     step_px: float = 0.0                             # how far the figure steps towards the objects to do it
+    visit: Optional[float] = None                    # ... and when it walks over to a named object (once), seconds
+    visit_px: float = 0.0                            # how far it walks then
     _cache: dict = field(default_factory=dict, repr=False)
 
     def impacts(self, dur: float) -> list[float]:
@@ -753,7 +761,34 @@ class StickmanLayer(Layer):
             cur = replace(cur, expr=self.mood)
         if abs(cur.gaze) < 0.05 and b.action not in MOVING:          # eyes alive while the body is calm
             cur = replace(cur, gaze=eye_drift(t, self.seed))
-        return self._push_pull(cur, x, t, dur)
+        return self._push_pull(*self._visit(cur, x, t), t, dur)
+
+    def _visit(self, cur: Pose, x: float, t: float) -> tuple[Pose, float]:
+        """Connected scenes: walk towards the object being named, look at it, then back away slowly. The face stays
+        on the objects the whole time (no turning round)."""
+        if self.visit is None or not self.visit <= t < self.visit + VISIT_S:
+            return cur, x
+        k = t - self.visit
+        there, stay, back = VISIT_STEPS
+
+        def ramp(start: float, length: float) -> float:
+            return smooth(min(1.0, max(0.0, (k - start) / length)))
+
+        go, ret = ramp(0.0, there), ramp(there + stay, back)
+        off = self.visit_px * (go - ret)
+        attend = min(ramp(0.0, 0.25), 1.0 - ramp(VISIT_S - 0.25, 0.25))     # eyes on the objects
+        cur = blend(cur, replace(cur, gaze=1.0, peek=1.0, head=max(0.0, cur.head), lean=max(0.0, cur.lean)), attend)
+        moving = go if 0.0 < go < 1.0 else ret if 0.0 < ret < 1.0 else 0.0
+        if moving:
+            backing = 0.0 < ret < 1.0
+            phase = 2 * math.pi * self.visit_px * moving / STRIDE_PX
+            # backwards: the same stride played in reverse, shorter and without the lean into the walk
+            legs = _walk_pose(-phase if backing else phase, 18.0 if backing else 24.0, 0.0, 0.0, 0.0, 2.0)
+            w = math.sin(math.pi * moving) ** 0.5                  # into the stride and out of it again
+            arms = REST if backing else {}                         # backing away: the arms hang
+            cur = blend(cur, replace(cur, hip_f=legs.hip_f, kn_f=legs.kn_f, hip_b=legs.hip_b, kn_b=legs.kn_b,
+                                     dy=legs.dy, **arms), w)
+        return cur, x + off * self.stage.s
 
     def _push_pull(self, cur: Pose, x: float, t: float, dur: float) -> tuple[Pose, float]:
         """Connected scenes: arms out pushing at the end; the next scene starts in that very pose and pulls."""
@@ -850,7 +885,7 @@ class StickmanLayer(Layer):
         tilt = math.radians(-s * (pose.lean + pose.head))
 
         def at(px, py):                                       # a face point (1x units, head centre = 0) on the canvas
-            px += 5 * s                                       # the face turns a little towards the facing side
+            px += (5 + 7 * pose.peek) * s                                      # the face turns a little towards the facing side
             return (c[0] + (px * math.cos(tilt) - py * math.sin(tilt)) * k,
                     c[1] + (px * math.sin(tilt) + py * math.cos(tilt)) * k)
 

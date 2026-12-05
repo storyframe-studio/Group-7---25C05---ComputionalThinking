@@ -13,12 +13,17 @@ from dataclasses import dataclass, field, replace
 from typing import Mapping, Sequence
 
 from modules.video.animation import Layer, smooth
+from modules.video.camera import PAN_S
+from modules.video.stickman import VISIT_S
 
 MOVE_S = 0.9              # the push at the end / the pull at the start of a scene ...
 MOVE_SHARE = 0.3          # ... but never more than this share of a short scene
 CAMERA_IN_S = 0.4         # the camera leaves the wide shot over this long
 STEP_PX = 70.0            # the figure steps this far towards the objects while pushing
 OFF_PX = 260.0            # how far past the frame edge an object goes
+VISIT_PX = 90.0           # the walk to a named object: at most this far ...
+VISIT_ROOM = 130.0        # ... ending at least this far short of the objects' area ...
+VISIT_MIN_PX = 40.0       # ... and not at all when there is room for less than this
 READY_U = 0.25            # a kept / pulled object skips its own entrance: it is shown as it is this far later
 
 
@@ -79,6 +84,25 @@ def move_object(layers: Sequence[Layer], link: Link, key: str, x: float, u0: flo
                             alpha=Moved(layer.alpha, lambda tr, u: tr(u) * (1.0 - gone(u) ** 3)))
         out.append(layer)
     return out
+
+
+def plan_visit(figure, named_s, edge: float, duration_s: float, link: Link) -> None:
+    """Let the figure walk to the first object the narration names (named_s, seconds; None = none is named), once.
+    edge: the near edge of the objects' area. No visit when the scene is too short, the room too small, or the
+    figure already walks or jumps then."""
+    if named_s is None:
+        return
+    s = figure.stage.s
+    stride = min(VISIT_PX, (edge - figure.stage.fx) * s - VISIT_ROOM)
+    first = (PAN_S if link.pan else move_s(duration_s)) + 0.2
+    last = duration_s - move_s(duration_s) - 0.2 - VISIT_S
+    if stride < VISIT_MIN_PX or last < first:
+        return
+    start = min(last, max(first, named_s))
+    busy = any(b.action in ("walk", "run", "jump") and b.t0 < start + VISIT_S and b.t1 > start
+               for b in figure.beats(duration_s))
+    if not busy:
+        figure.visit, figure.visit_px = start, stride
 
 
 def link_scenes(scenes: Sequence, groups: Sequence, st) -> None:

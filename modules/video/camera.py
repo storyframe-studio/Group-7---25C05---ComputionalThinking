@@ -45,6 +45,11 @@ CUT_MARGIN = 20                         # fast cuts: air around the framed pictu
 SHAKE_S, SHAKE_HZ, SHAKE_PX = 0.35, 14.0, 6.0
 FEATHER_PX = 24                         # the zoomed stage blends into the fixed header over this many rows
 MAX_ZOOM = 1.6
+PAN_S = 0.80                            # connected scenes: the stage of a new place pans in over this long
+
+
+def pan_s(duration_s: float) -> float:
+    return min(PAN_S, 0.4 * duration_s)
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,7 @@ class CameraPlan:
     cut_s: float = 0.0                                # ... and when the cut happens, seconds into the scene
     settle_in: float = 0.0                            # connected scenes: wide at the start / end of the scene, the
     settle_out: float = 0.0                           # ... zoom comes in / goes back over this many seconds
+    hold_in: float = 0.0                              # ... and stays wide this long first (a new place pans in)
 
     def __post_init__(self):
         if self.kind not in KINDS:
@@ -76,7 +82,7 @@ class CameraPlan:
         z, ax, ay, dx, dy = self._shot(t, dur)
         w = 1.0
         if self.settle_in > 0:
-            w = min(w, smooth(min(1.0, max(0.0, t / self.settle_in))))
+            w = min(w, smooth(min(1.0, max(0.0, (t - self.hold_in) / self.settle_in))))
         if self.settle_out > 0:                                   # fully wide from the last frames on
             w = min(w, smooth(min(1.0, max(0.0, (dur - t - 0.05) / self.settle_out))))
         return 1.0 + (z - 1.0) * w, ax, ay, dx * w, dy * w

@@ -115,7 +115,7 @@ def test_the_figure_pushes_at_the_end_and_pulls_at_the_start_without_jumping():
     assert xb == pytest.approx(xa)
     for name in ("sh_f", "el_f", "sh_b", "el_b", "lean"):
         assert getattr(pb, name) == pytest.approx(getattr(pa, name), abs=0.01), name
-    later = figure(b, st).pose_at(3.0, D)[1]
+    later = figure(b, st).pose_at(1.0, D)[1]                     # pulled back home, before any visit
     assert later == pytest.approx(figure(b, st).stage.fx)
 
 
@@ -186,3 +186,107 @@ def test_the_figure_only_pushes_when_something_leaves_and_only_pulls_after_a_pus
         assert (figure(ts, st).pull_s > 0) is came, i
     assert any(figure(t, st).push_s > 0 for t in scenes)
     assert any(t.link.leaving and figure(t, st).push_s == 0 for t in scenes)
+
+
+# ------------------------------------------------------------------ phase 2
+def test_the_head_follows_the_objects_at_a_join():
+    composed, st = video(locations=PLACES)
+    scenes = list(composed.values())
+    a, b = next((a, b) for a, b in zip(scenes, scenes[1:]) if a.link.push)
+    assert figure(a, st).pose_at(D, D)[0].peek == pytest.approx(1.0)
+    assert figure(b, st).pose_at(0.0, D)[0].peek == pytest.approx(1.0)
+    assert figure(b, st).pose_at(1.0, D)[0].peek == 0.0
+
+
+def walk_of(ts, st):
+    f = figure(ts, st)
+    ts_x = [(k / 20, *f.pose_at(k / 20, D)) for k in range(int(D * 20) + 1)]
+    return f, ts_x
+
+
+def test_the_figure_walks_to_a_named_object_once_and_backs_away_again():
+    composed, st = video(locations=PLACES)
+    walkers = [t for t in list(composed.values())[1:] if figure(t, st).visit is not None]
+    assert walkers
+    for ts in walkers:
+        f, frames = walk_of(ts, st)
+        s, start, home = f.stage.s, f.visit, f.stage.fx
+        assert start >= transitions_move(D) and start + tr.VISIT_S <= D - transitions_move(D)
+        assert max((x - home) * s for t, _, x in frames if start <= t <= start + tr.VISIT_S) == pytest.approx(f.visit_px, abs=1)
+        assert f.pose_at(start + tr.VISIT_S + 0.01, D)[1] == pytest.approx(home)
+        assert 0 < f.visit_px <= tr.VISIT_PX
+        edge = min(ts.region(st)) if s > 0 else max(ts.region(st))
+        assert (edge - (home + s * f.visit_px)) * s >= tr.VISIT_ROOM            # it stops short of the objects
+
+
+def transitions_move(d):
+    return tr.move_s(d)
+
+
+def test_no_visit_in_a_short_scene_or_without_connected_scenes():
+    composed, st = video(locations=PLACES)
+    for ts in composed.values():
+        fig = next(l for l in ts.build_layers(3.0, 2.8, st) if hasattr(l, "paint"))
+        assert fig.visit is None
+    plain, st = video(connected=False)
+    assert all(figure(t, st).visit is None for t in plain.values())
+
+
+def test_the_camera_waits_wide_while_a_new_place_pans_in():
+    composed, st = video(locations=PLACES)
+    new_place = list(composed.values())[3]
+    r = new_place.make_renderer(D, AUDIO, 3, st)
+    region = r.region
+    assert r.camera.box(tr.PAN_S, D, region) == pytest.approx(region)
+
+
+def test_with_parallax_the_far_scenery_pans_slower_than_the_stage():
+    st = Style(parallax=True)
+    header = np.full((720, 1280, 3), 7, np.uint8)
+
+    def split(far_x, front_x):
+        back = np.zeros((720, 1280, 3), np.uint8)
+        back[200:210, far_x:far_x + 10] = 255                        # a mark on the far scenery
+        front = np.zeros((720, 1280, 4), np.uint8)
+        front[400:410, front_x:front_x + 10] = (255, 0, 0, 255)      # and one on the stage
+        return back, front
+
+    out = render.pan_planes(split(800, 800), split(100, 100), header, 0.5, 1, st)
+    assert (out[:100] == 7).all() and (out[600:] == 7).all()
+    far = np.where(out[205, :, 1] > 60)[0]
+    far = far[far > 450]                                             # the mark of the OLD scenery (the new one is left of it)
+    stage = np.where((out[405, :, 0] > 200) & (out[405, :, 1] < 60))[0]
+    assert 800 - far.min() == pytest.approx(0.4 * 640, abs=2)        # 0.4 of the way the stage went
+    assert 800 - stage.min() == 640
+    end = render.pan_planes(split(800, 800), split(100, 100), header, 1.0, 1, st)
+    assert (end[205, 100:110] == 255).all() and (end[405, 100:110, 0] == 255).all()
+
+
+def test_the_split_frame_stacks_up_to_the_frame():
+    composed, st = video(locations=PLACES, parallax=True)
+    r = list(composed.values())[3].make_renderer(D, AUDIO, 3, st)
+    back, front = r.split(0.2)
+    a = front[..., 3:].astype(np.float32) / 255
+    stacked = back * (1 - a) + front[..., :3] * a
+    assert np.abs(stacked[100:600] - r.frame(0.2)[100:600].astype(np.float32)).max() <= 4
+    flat, st = video(locations=PLACES)
+    assert list(flat.values())[3].make_renderer(D, AUDIO, 3, st).split(0.2) is None
+
+
+def test_while_it_moves_the_face_stays_on_the_objects_and_it_backs_away_slowly():
+    from modules.video.stickman import VISIT_STEPS, joints
+    composed, st = video(locations=PLACES)
+    ts = next(t for t in list(composed.values())[1:] if figure(t, st).visit is not None)
+    f = figure(ts, st)
+    there, stay, back = VISIT_STEPS
+    assert back > there                                              # backing away takes longer than going
+    s = f.stage.s
+    for k in range(int(tr.VISIT_S * 20)):
+        pose, x = f.pose_at(f.visit + k / 20, D)
+        assert pose.gaze >= 0 and pose.peek >= 0, k                  # never looks away behind
+        j = joints(pose, x, f.stage.gy, s)
+        assert (j["head"][0] - j["hip"][0]) * s > -8, k              # nor leans the head back
+    mid = f.pose_at(f.visit + there + stay + back / 2, D)[0]
+    assert mid.peek == pytest.approx(1.0) and mid.gaze == pytest.approx(1.0)
+    xs = [f.pose_at(f.visit + there + stay + back * i / 10, D)[1] for i in range(11)]
+    assert all((b - a) * s <= 0 for a, b in zip(xs, xs[1:]))         # steadily backwards

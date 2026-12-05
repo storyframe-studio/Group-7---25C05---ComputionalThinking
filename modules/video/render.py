@@ -25,16 +25,17 @@ from typing import Callable, Mapping, Optional
 import numpy as np
 from PIL import Image
 
+from modules.video.camera import pan_s
 from modules.video.composer import ComposedScene, Style
 from modules.video.subtitles import Cue, cue_band, make_cues, short_cues, to_srt
 from modules.video.voice import VoiceRecorder, build_audio_track, find_ffmpeg
+from modules.visual_engine.kits import FAR_DEPTH
 
 FADE_IN_S = 0.45          # reveal fade of one element
 LEAD_S = 0.15             # first element appears this long after the scene starts
 CROSSFADE_S = 0.30        # transition between scenes
 LOCATION_FADE_S = 0.70    # v4 phase 2: a longer, softer transition when the next scene is in another place
 ZOOM_END = 1.07           # PAN: zoom goes from 1.0 to this
-PAN_S = 0.80              # connected scenes: the stage of a new place pans in over this long
 JOIN_FADE_S = 0.15        # connected scenes of one place: the stage already matches, only soften the join
 # ANIMATION frames are drawn by this many threads (Pillow releases the GIL while it works). The cap is an ASSUMPTION:
 # a hosted server may report far more CPUs than the app may use.
@@ -184,6 +185,28 @@ def pan(old: np.ndarray, new: np.ndarray, f: float, side: int, st: Style) -> np.
     return out
 
 
+def pan_planes(old: tuple, new: tuple, header: np.ndarray, f: float, side: int, st: Style) -> np.ndarray:
+    """`pan` with parallax. old / new: (far scenery, stage RGBA) of LayerRenderer.split. The stage pans the whole
+    width; the far scenery drifts only FAR_DEPTH of it while the old one dissolves into the new one."""
+    if side < 0:                                                  # the same pan, mirrored
+        mirrored = [tuple(a[:, ::-1] for a in pair) for pair in (old, new)]
+        return pan_planes(*mirrored, header[:, ::-1], f, 1, st)[:, ::-1]
+    top, bottom, w = st.header_h, st.size[1] - st.sub_h, st.size[0]
+    f = min(1.0, max(0.0, f))
+    e = f * f * (3.0 - 2.0 * f)
+    off, far, reach = int(round(w * e)), int(round(FAR_DEPTH * w * e)), int(round(FAR_DEPTH * w))
+    pad = np.pad(old[0][top:bottom], ((0, 0), (0, reach), (0, 0)), mode="reflect")
+    gone = pad[:, far:far + w].astype(np.float32)
+    pad = np.pad(new[0][top:bottom], ((0, 0), (reach, 0), (0, 0)), mode="reflect")
+    come = pad[:, far:far + w].astype(np.float32)
+    back = gone * (1 - e) + come * e
+    stage = np.concatenate((old[1][top:bottom], new[1][top:bottom]), axis=1)[:, off:off + w]
+    a = stage[..., 3:].astype(np.float32) / 255.0
+    out = header.copy()
+    out[top:bottom] = (back * (1 - a) + stage[..., :3] * a + 0.5).astype(np.uint8)
+    return out
+
+
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
                  progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY, short_captions: bool = False) -> dict:
@@ -236,11 +259,17 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
                     link = getattr(composed[entries[idx].scene_id], "link", None)       # connected scenes
                     if link is not None and link.entering:
                         fades[idx] = JOIN_FADE_S
+                    old_split = renderers[idx - 1].split(renderers[idx - 1].dur) \
+                        if link is not None and link.pan and idx and hasattr(renderers[idx - 1], "split") else None
                     threaded = pool if hasattr(composed[entries[idx].scene_id], "make_renderer") else None
                     for f, arr in enumerate(scene_frames(r, f1 - f0, fps, threaded, RENDER_THREADS), f0):
                         t = (f - f0) / fps
                         if link is not None and link.pan and prev_last is not None:
-                            arr = pan(prev_last, arr, t / min(PAN_S, 0.4 * r.dur), link.pan, st)
+                            part = t / pan_s(r.dur)
+                            if part < 1.0 and old_split is not None and (new_split := r.split(t)) is not None:
+                                arr = pan_planes(old_split, new_split, arr, part, link.pan, st)
+                            else:
+                                arr = pan(prev_last, arr, part, link.pan, st)
                         elif idx > 0 and prev_last is not None and t < fades[idx]:
                             a = t / fades[idx]
                             arr = (prev_last.astype(np.float32) * (1 - a) + arr.astype(np.float32) * a).astype(np.uint8)
