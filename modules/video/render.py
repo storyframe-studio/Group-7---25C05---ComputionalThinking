@@ -13,9 +13,11 @@ Everything is deterministic: the same timeline, scenes and audio give the same f
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Optional
@@ -32,6 +34,9 @@ LEAD_S = 0.15             # first element appears this long after the scene star
 CROSSFADE_S = 0.30        # transition between scenes
 LOCATION_FADE_S = 0.70    # v4 phase 2: a longer, softer transition when the next scene is in another place
 ZOOM_END = 1.07           # PAN: zoom goes from 1.0 to this
+# ANIMATION frames are drawn by this many threads (Pillow releases the GIL while it works). The cap is an ASSUMPTION:
+# a hosted server may report far more CPUs than the app may use.
+RENDER_THREADS = max(1, min(4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1))
 
 
 class RenderError(RuntimeError):
@@ -148,6 +153,20 @@ def fade_lengths(scenes: list) -> list:
     return out
 
 
+def scene_frames(renderer, n: int, fps: int, pool: Optional[ThreadPoolExecutor], threads: int):
+    """The first n frames of one scene, in order. With a pool they are drawn in parallel, a small batch at a time,
+    so that only a few finished frames wait in memory."""
+    def draw(k: int):
+        return renderer.frame(k / fps)
+
+    if pool is None:
+        yield from map(draw, range(n))
+        return
+    batch = 2 * threads
+    for start in range(0, n, batch):
+        yield from pool.map(draw, range(start, min(n, start + batch)))
+
+
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
                  progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY, short_captions: bool = False) -> dict:
@@ -190,15 +209,16 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
             cmd += ["-c:s", "mov_text"]
         cmd += ["-movflags", "+faststart", "-t", f"{timeline.total_s:.3f}", str(out_path)]
         err_file = Path(tmp) / "ffmpeg.err"
+        pool = ThreadPoolExecutor(RENDER_THREADS) if RENDER_THREADS > 1 else None
         with open(err_file, "wb") as err:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err)
             try:
                 ci, prev_last = 0, None
                 for idx, r in enumerate(renderers):
                     f0, f1 = starts[idx], starts[idx + 1]
-                    for f in range(f0, f1):
+                    threaded = pool if hasattr(composed[entries[idx].scene_id], "make_renderer") else None
+                    for f, arr in enumerate(scene_frames(r, f1 - f0, fps, threaded, RENDER_THREADS), f0):
                         t = (f - f0) / fps
-                        arr = r.frame(t)
                         if idx > 0 and prev_last is not None and t < fades[idx]:
                             a = t / fades[idx]
                             arr = (prev_last.astype(np.float32) * (1 - a) + arr.astype(np.float32) * a).astype(np.uint8)
@@ -224,6 +244,8 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
             finally:
                 if proc.stdin and not proc.stdin.closed:
                     proc.stdin.close()
+                if pool is not None:
+                    pool.shutdown(cancel_futures=True)
             code = proc.wait()
         if code != 0:
             raise RenderError("ffmpeg failed: " + err_file.read_text(errors="replace").strip()[-600:])

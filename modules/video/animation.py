@@ -35,7 +35,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 
 from core.models import Scene
-from modules.video.composer import Style, draw_base
+from modules.video.composer import Style, draw_base, over
 from modules.video.motion_planner import MotionPlan, plan_motion
 
 SS = 2                                   # sprite supersampling factor
@@ -410,6 +410,7 @@ class AnimatedScene:
     camera: Optional[object] = None                   # camera.CameraPlan; None = static wide shot (as before)
     pictures: tuple = ()                              # fast cuts: (appear_s, layers) per picture (empty = per layer)
     breaks: tuple = ()                                # fast cuts: pauses between clauses of the narration, seconds
+    planes: tuple = ()                                # parallax: ((image, depth), ...) back to front; () = flat base
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> "LayerRenderer":
         for layer in self.layers:                      # the jointed figure moves its mouth with the real audio length
@@ -475,7 +476,7 @@ class LayerRenderer:
             if a <= 0.01 or sc <= 0.01 or sy <= 0.01:
                 continue
             spr = self._variant(index[id(layer)], layer, layer.rot(u), sc, sy, min(1.0, a))
-            img.paste(spr, (int(round(layer.x(u) - spr.width / 2)), int(round(layer.y(u) - spr.height / 2))), spr)
+            over(img, spr, (int(round(layer.x(u) - spr.width / 2)), int(round(layer.y(u) - spr.height / 2))))
 
     def _variant(self, i: int, layer: Layer, rot: float, sc: float, sy: float, a: float) -> Image.Image:
         key = (i, round(rot * 2) / 2, round(sc, 2), round(sy, 2), round(a, 2))
@@ -498,11 +499,35 @@ class LayerRenderer:
 
     def frame(self, t: float) -> np.ndarray:
         u = min(1.0, max(0.0, t / self.dur))
+        if self.scene.planes and self.camera is not None:
+            return np.asarray(self._frame_planes(u))
         img = self.scene.base.copy()
         self._paste(img, self.scene.layers, u)
         if self.camera is not None:                    # film the stage; header and subtitle band stay fixed
             img = self.camera.apply(img, u * self.dur, self.dur, self.region)
         return np.asarray(img)
+
+    def _frame_planes(self, u: float) -> Image.Image:
+        """Parallax: every plane is filmed with its own depth; the figure and the pictures stand on the front one.
+        Header and subtitle band come from the unfilmed flat frame."""
+        from modules.video.camera import feather
+        t, region = u * self.dur, self.region
+        layers = Image.new("RGBA", self.scene.base.size, (0, 0, 0, 0))
+        self._paste(layers, self.scene.layers, u)
+        flat = self.scene.base.convert("RGBA")
+        flat.alpha_composite(layers)
+        (sky, _), *middle, (front, front_depth) = self.scene.planes
+        stage = front.copy()
+        stage.alpha_composite(layers)
+        filmed = sky.crop(region).convert("RGBA")                 # the sky never moves
+        for img, depth in (*middle, (stage, front_depth)):
+            seen = self.camera.film(img, t, self.dur, region, depth)
+            filmed.alpha_composite(img.crop(region) if seen is None else seen)
+        flat = flat.convert("RGB")
+        out = flat.copy()
+        out.paste(filmed.convert("RGB"), region[:2])
+        feather(out, flat, region)
+        return out
 
 
 def compose_animation_scene(scene: Scene, claim_text: str, st: Style = Style(), index: int = 0,

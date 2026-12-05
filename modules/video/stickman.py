@@ -47,6 +47,7 @@ from typing import Callable, Optional, Sequence
 from PIL import Image, ImageDraw
 
 from modules.video.animation import INK, WHITE, Layer, Stage, hold, smooth
+from modules.video.composer import over
 
 SS = 2                                  # supersampling of the figure canvas
 THIGH, SHIN = 56.0, 54.0                # leg = 110 px (the cut-out figure's hip was 106 px above the ground)
@@ -798,7 +799,7 @@ class StickmanLayer(Layer):
             fig.putalpha(fig.getchannel("A").point(lambda v: int(v * a)))
         if sz != 1.0:                                         # scaled around the feet: they stay on the ground
             x0, y0 = int(x - (x - x0) * sz), int(gy - (gy - y0) * sz)
-        img.paste(fig, (x0, y0), fig)
+        over(img, fig, (x0, y0))
 
     def _paint_shadow(self, img: Image.Image, j: dict, gy: float, a: float) -> None:
         """A soft ellipse on the ground under the feet. It follows the figure every frame (walking in, running) and
@@ -811,7 +812,7 @@ class StickmanLayer(Layer):
         ov = Image.new("RGBA", (int(2 * rx) + 5, int(2 * ry) + 5), (0, 0, 0, 0))
         r, g, b, al = self.shadow
         ImageDraw.Draw(ov).ellipse((2, 2, 2 + 2 * rx, 2 + 2 * ry), fill=(r, g, b, int(al * k * a)))
-        img.paste(ov, (x0, y0), ov)
+        over(img, ov, (x0, y0))
 
     def _head(self, d: ImageDraw.ImageDraw, c, pose: Pose, k: float, t: float, dur: float) -> None:
         s = self.stage.s

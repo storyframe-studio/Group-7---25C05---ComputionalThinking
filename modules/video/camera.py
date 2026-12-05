@@ -94,11 +94,14 @@ class CameraPlan:
                     dy += amp * 0.7 * math.cos(2 * math.pi * SHAKE_HZ * 1.3 * k + t0 * 3.0)
         return z, ax, ay, dx, dy
 
-    def box(self, t: float, dur: float, region: tuple[int, int, int, int]) -> tuple[float, float, float, float]:
-        """The crop box (x0, y0, x1, y1) inside `region` = (left, top, right, bottom) of the stage."""
+    def box(self, t: float, dur: float, region: tuple[int, int, int, int],
+            depth: float = 1.0) -> tuple[float, float, float, float]:
+        """The crop box (x0, y0, x1, y1) inside `region` = (left, top, right, bottom) of the stage.
+        depth (parallax): how much a plane follows the camera, 1 = fully, 0 = not at all."""
         L, T, R, B = region
         w, h = R - L, B - T
         z, ax, ay, dx, dy = self.state(t, dur)
+        z, dx, dy = 1.0 + (z - 1.0) * depth, dx * depth, dy * depth
         if dx or dy:
             z = max(z, 1.0 + 2.2 * (abs(dx) + abs(dy)) / min(w, h))   # a little extra zoom so a shake never shows an edge
         bw, bh = w / z, h / z
@@ -112,22 +115,35 @@ class CameraPlan:
     def moves(self) -> bool:
         return bool(self.shots) or self.kind != "static" or self.z0 != 1.0 or (self.shake > 0 and bool(self.impacts))
 
-    def apply(self, img: Image.Image, t: float, dur: float, region: tuple[int, int, int, int]) -> Image.Image:
-        """Film `img` (RGB, the composited scene) through the camera. Returns a new image; outside the
-        stage region nothing changes."""
-        x0, y0, x1, y1 = self.box(t, dur, region)
+    def film(self, img: Image.Image, t: float, dur: float, region: tuple[int, int, int, int],
+             depth: float = 1.0) -> Optional[Image.Image]:
+        """The stage of `img` as the camera sees it, sized like `region`; None when it sees the whole stage."""
+        x0, y0, x1, y1 = self.box(t, dur, region, depth)
         L, T, R, B = region
         if abs(x0 - L) < 0.05 and abs(y0 - T) < 0.05 and abs(x1 - R) < 0.05 and abs(y1 - B) < 0.05:
+            return None
+        return img.resize((R - L, B - T), Image.BILINEAR, box=(x0, y0, x1, y1))
+
+    def apply(self, img: Image.Image, t: float, dur: float, region: tuple[int, int, int, int],
+              depth: float = 1.0) -> Image.Image:
+        """Film `img` (the composited scene) through the camera. Returns a new image; outside the stage region
+        nothing changes."""
+        stage = self.film(img, t, dur, region, depth)
+        if stage is None:
             return img
-        stage = img.resize((R - L, B - T), Image.BILINEAR, box=(x0, y0, x1, y1))
         out = img.copy()
-        out.paste(stage, (L, T))
-        if T > 0 and FEATHER_PX > 0:                              # soften the seam with the fixed header above
-            n = min(FEATHER_PX, B - T)
-            orig = img.crop((L, T, R, T + n))
-            mask = Image.linear_gradient("L").resize((R - L, n)).point(lambda v: 255 - v)
-            out.paste(orig, (L, T), mask)
+        out.paste(stage, region[:2])
+        feather(out, img, region)
         return out
+
+
+def feather(out: Image.Image, orig: Image.Image, region: tuple[int, int, int, int]) -> None:
+    """Soften the seam between the filmed stage of `out` and the fixed header above, using the unfilmed `orig`."""
+    L, T, R, B = region
+    if T > 0 and FEATHER_PX > 0:
+        n = min(FEATHER_PX, B - T)
+        mask = Image.linear_gradient("L").resize((R - L, n)).point(lambda v: 255 - v)
+        out.paste(orig.crop((L, T, R, T + n)), (L, T), mask)
 
 
 # ------------------------------------------------------------------ rules: which shot for which scene

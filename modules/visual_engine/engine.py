@@ -22,7 +22,7 @@ from modules.video.stickman import hat_for
 from modules.video.composer import Style
 from modules.video.motion_planner import MotionPlan, plan_motion
 from modules.visual_engine import sync
-from modules.visual_engine.kits import POOLS, draw_backdrop
+from modules.visual_engine.kits import POOLS, draw_backdrop, draw_planes
 from modules.visual_engine.objects import OBJECTS, Ctx
 from modules.visual_engine.topic import CONCEPT_DOMAINS, TopicProfile, find_concepts, trend_of
 
@@ -208,6 +208,7 @@ class TopicScene:
     mood: Optional[str] = None                                 # v4 storyboard: the figure's resting face in this scene
     location: Optional[str] = None                             # v4 phase 2: the storyboard place (render: longer fade)
     second: Optional[tuple] = None                             # v4 phase 4: (kind, [(action, word, face)]) of a 2nd figure
+    planes: tuple = ()                                         # parallax: the backdrop as layers (kits.draw_planes)
     _built: dict = field(default_factory=dict, repr=False)
     _pictures: dict = field(default_factory=dict, repr=False)   # per built key: (appear_s, layers) of each object
 
@@ -315,7 +316,7 @@ class TopicScene:
         words = sync.word_times(self.narration, min(audio_s, duration_s))
         renderer = LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
                                                claim_text=self.claim_text, layout=self.layout,
-                                               camera=self.camera_plan(index, st),
+                                               camera=self.camera_plan(index, st), planes=self.planes,
                                                pictures=self._pictures[(round(duration_s, 3), round(audio_s, 3))],
                                                breaks=tuple(after[1] for word, after in zip(words, words[1:])
                                                             if word[0][-1] in ",;:")), duration_s, st)
@@ -364,18 +365,20 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
-    base = draw_backdrop(profile.domain, st, scene.facet, scene.scene_id, index, total, accent, art=backdrop, variant=variant,
-                         palette=palette)
+    look = (profile.domain, st, scene.facet, scene.scene_id, index, total, accent)
+    base = draw_backdrop(*look, art=backdrop, variant=variant, palette=palette)
+    planes = draw_planes(*look, art=backdrop, variant=variant, palette=palette) if st.parallax else ()
     if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it
         d = ImageDraw.Draw(base, "RGBA")
         fx = st.size[0] - 300 if plan.mirror else 300
         d.ellipse((fx - 70, GROUND_Y - 2, fx + 70, GROUND_Y + 12), fill=FIGURE_SHADOW)
+        planes = ()                             # ... which the planes do not have: that figure stays flat
     trend = trend_of(scene.narration or claim_text) or profile.trend or 1
     return TopicScene(scene_id=scene.scene_id, plan=plan, base=base, claim_text=claim_text, narration=scene.narration,
                       domain=profile.domain, choices=choices, actor=actor, mirror=plan.mirror, accent=accent,
                       accent2=accent2, trend=trend, vietnamese=profile.vietnamese, layout=f"cutout:{plan.prop}",
                       requested_layout=scene.layout, directions=directions, clips=clips, tags=tuple(profile.tags),
-                      mood=mood, location=location, second=second)
+                      mood=mood, location=location, second=second, planes=planes)
 
 
 def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Style = Style(),

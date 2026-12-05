@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from modules.video.animation import GROUND_Y
-from modules.video.composer import Style
+from modules.video.composer import Style, over
 from modules.video.fonts import get_font
 
 POOLS: dict[str, tuple[str, ...]] = {
@@ -37,6 +37,7 @@ LOOK = {
     "tech": ((14, 34, 50), (26, 66, 84), (20, 48, 62), True),
     "transport": ((196, 222, 244), (240, 236, 224), (126, 130, 142), False),
 }
+FAR_DEPTH = 0.4                                # parallax: how much the far scenery follows the camera
 SUB_TOP = 600                                  # the subtitle band starts here (720p); nothing is drawn below it
 
 
@@ -108,74 +109,110 @@ def palette_look(palette) -> tuple:
     return top, bottom, ground, (0.299 * top[0] + 0.587 * top[1] + 0.114 * top[2]) < 110
 
 
+def _blend(img: Image.Image, shape: str, xy: tuple, fill: tuple, width: int = 0) -> None:
+    """One ImageDraw shape blended onto a transparent layer (drawing straight onto it would replace the pixels
+    under a see-through colour instead of mixing with them)."""
+    pad = width + 1
+    x0, y0 = int(min(xy[0], xy[2])) - pad, int(min(xy[1], xy[3])) - pad
+    x1, y1 = int(max(xy[0], xy[2])) + pad, int(max(xy[1], xy[3])) + pad
+    x0, y0 = max(x0, 0), max(y0, 0)                       # nothing outside the layer is needed
+    x1, y1 = min(x1, img.width), min(y1, img.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    tile = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+    local = (xy[0] - x0, xy[1] - y0, xy[2] - x0, xy[3] - y0)
+    getattr(ImageDraw.Draw(tile), shape)(local, fill=fill, **({"width": width} if width else {}))
+    over(img, tile, (x0, y0))
+
+
 def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
                   art: Image.Image | None = None, variant: int = 0, palette=None) -> Image.Image:
-    """Background, header and ground of one scene. Never touches the subtitle band.
+    """Background, header and ground of one scene, flat. Never touches the subtitle band.
 
     art: an AI background (modules/ai/backdrops.py). It replaces the code-drawn sky and skyline; the ground strip,
     the header and the subtitle band are still drawn by code, so the figure stands on the same line as always.
     palette: (sky top, sky bottom, ground) chosen for THIS topic by the AI object picker; it replaces the domain's
     colours (an unusual topic no longer gets the generic grey-blue look)."""
+    planes, dark = _planes(domain, st, scene_id, index, accent, art, variant, palette)
+    img = planes[0][0].convert("RGBA")
+    for plane, _ in planes[1:]:
+        img.alpha_composite(plane)
+    img = img.convert("RGB")
+    _header(img, st, facet, index, total, accent, dark)
+    return img
+
+
+def draw_planes(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
+                art: Image.Image | None = None, variant: int = 0, palette=None) -> tuple:
+    """The same backdrop as separate layers for parallax: ((sky, 0), (far scenery, FAR_DEPTH), (ground, 1)).
+    No header: it never moves and is taken from the flat backdrop."""
+    return _planes(domain, st, scene_id, index, accent, art, variant, palette)[0]
+
+
+def _planes(domain, st, scene_id, index, accent, art, variant, palette) -> tuple:
+    """(the three planes, dark backdrop?). The order of the `rnd` calls decides the picture: keep it."""
     rnd = random.Random(scene_id * 7919 + index * 104729 + len(domain))
     w, _ = st.size
     top, bottom, ground, dark = LOOK.get(domain, (st.bg_top, st.bg_bottom, (176, 186, 208), False))
     if palette is not None:
         top, bottom, ground, dark = palette_look(palette)
-    img = _gradient(st, top, bottom)
-    d = ImageDraw.Draw(img, "RGBA")
+    sky = _gradient(st, top, bottom)
+    far = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    front = Image.new("RGBA", st.size, (0, 0, 0, 0))
+
+    def planes():
+        return ((sky, 0.0), (far, FAR_DEPTH), (front, 1.0))
+
     if art is not None:
         pic, dark = ai_backdrop(art, st, accent, variant)
-        img.paste(pic.crop((0, 0, w, SUB_TOP)), (0, 0))
-        d = ImageDraw.Draw(img, "RGBA")
-        d.rectangle((0, GROUND_Y, w, SUB_TOP - 1), fill=ground + (AI_GROUND_ALPHA,))
-        d.line((0, SUB_TOP, w, SUB_TOP), fill=ground + (255,), width=1)          # row SUB_TOP: exactly as without art
-        d.line((0, GROUND_Y + 1, w, GROUND_Y + 1), fill=(255, 255, 255, 110), width=3)
-        _header(img, st, facet, index, total, accent, dark)
-        return img
+        far.paste(pic.crop((0, 0, w, SUB_TOP)), (0, 0))
+        _blend(front, "rectangle", (0, GROUND_Y, w, SUB_TOP - 1), ground + (AI_GROUND_ALPHA,))
+        _blend(front, "line", (0, SUB_TOP, w, SUB_TOP), ground + (255,), 1)      # row SUB_TOP: exactly as without art
+        _blend(front, "line", (0, GROUND_Y + 1, w, GROUND_Y + 1), (255, 255, 255, 110), 3)
+        return planes(), dark
     if domain in ("sleep", "space"):
         for _ in range(45 if domain == "sleep" else 140):
             x, y, r = rnd.randrange(w), rnd.randrange(110, 360 if domain == "sleep" else 560), rnd.choice((1, 1, 2, 3))
-            d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, rnd.choice((120, 170, 230))))
+            _blend(far, "ellipse", (x - r, y - r, x + r, y + r), (255, 255, 255, rnd.choice((120, 170, 230))))
     elif domain in ("economy", "weather"):
         col = (232, 218, 184, 255) if domain == "economy" else (118, 132, 158, 255)
         x = 0
         while x < w:
             bw, bh = rnd.randrange(60, 130), rnd.randrange(90, 250 if domain == "economy" else 300)
-            d.rectangle((x, GROUND_Y - bh, x + bw, GROUND_Y), fill=col)
+            _blend(far, "rectangle", (x, GROUND_Y - bh, x + bw, SUB_TOP), col)
             x += bw + rnd.randrange(4, 30)
     elif domain == "nature":
         for _ in range(3):
             cx, cw = rnd.randrange(w), rnd.randrange(260, 480)
-            d.ellipse((cx - cw, GROUND_Y - rnd.randrange(60, 130), cx + cw, GROUND_Y + 200), fill=(120 + rnd.randrange(30), 190, 120, 255))
+            _blend(far, "ellipse", (cx - cw, GROUND_Y - rnd.randrange(60, 130), cx + cw, GROUND_Y + 200), (120 + rnd.randrange(30), 190, 120, 255))
         for _ in range(3):
             x, y = rnd.randrange(w), rnd.randrange(130, 260)
-            d.ellipse((x, y, x + 110, y + 34), fill=(255, 255, 255, 150))
+            _blend(far, "ellipse", (x, y, x + 110, y + 34), (255, 255, 255, 150))
     elif domain == "transport":                  # distant hills and roadside poles; the ground strip is the road
         for _ in range(3):
             cx, cw = rnd.randrange(w), rnd.randrange(300, 520)
-            d.ellipse((cx - cw, GROUND_Y - rnd.randrange(70, 150), cx + cw, GROUND_Y + 220), fill=(168 + rnd.randrange(20), 196, 160, 255))
+            _blend(far, "ellipse", (cx - cw, GROUND_Y - rnd.randrange(70, 150), cx + cw, GROUND_Y + 220), (168 + rnd.randrange(20), 196, 160, 255))
         x = rnd.randrange(40, 160)
         while x < w:
-            d.rectangle((x, GROUND_Y - 150, x + 5, GROUND_Y), fill=(150, 156, 170, 255))
-            d.line((x - 18, GROUND_Y - 146, x + 23, GROUND_Y - 146), fill=(150, 156, 170, 255), width=4)
+            _blend(far, "rectangle", (x, GROUND_Y - 150, x + 5, SUB_TOP), (150, 156, 170, 255))
+            _blend(far, "line", (x - 18, GROUND_Y - 146, x + 23, GROUND_Y - 146), (150, 156, 170, 255), 4)
             x += rnd.randrange(260, 380)
     elif domain == "tech":
         for x in range(0, w, 60):
-            d.line((x, 100, x, GROUND_Y), fill=(255, 255, 255, 22), width=1)
-        for y in range(100, GROUND_Y, 60):
-            d.line((0, y, w, y), fill=(255, 255, 255, 22), width=1)
+            _blend(far, "line", (x, 100, x, SUB_TOP - 1), (255, 255, 255, 22), 1)
+        for y in range(100, SUB_TOP, 60):
+            _blend(far, "line", (0, y, w, y), (255, 255, 255, 22), 1)
     elif palette is not None:                    # a topic palette on the generic kit: soft distant hills in its colours
         hill = tuple(int(a * 0.55 + b * 0.45) for a, b in zip(bottom, ground))
         for _ in range(3):
             cx, cw = rnd.randrange(w), rnd.randrange(300, 520)
-            d.ellipse((cx - cw, GROUND_Y - rnd.randrange(60, 140), cx + cw, GROUND_Y + 40), fill=hill + (255,))
+            _blend(far, "ellipse", (cx - cw, GROUND_Y - rnd.randrange(60, 140), cx + cw, GROUND_Y + 40), hill + (255,))
     if domain != "space":
-        d.rectangle((0, GROUND_Y, w, SUB_TOP), fill=ground + (255,))
-        d.line((0, GROUND_Y + 1, w, GROUND_Y + 1), fill=(255, 255, 255, 90), width=3)
+        _blend(front, "rectangle", (0, GROUND_Y, w, SUB_TOP), ground + (255,))
+        _blend(front, "line", (0, GROUND_Y + 1, w, GROUND_Y + 1), (255, 255, 255, 90), 3)
         if domain == "transport":                # lane markings
             for x in range(-rnd.randrange(0, 80), w, 120):
-                d.rectangle((x, GROUND_Y + 30, x + 60, GROUND_Y + 36), fill=(245, 245, 240, 230))
+                _blend(front, "rectangle", (x, GROUND_Y + 30, x + 60, GROUND_Y + 36), (245, 245, 240, 230))
     else:
-        d.rectangle((0, SUB_TOP - 40, w, SUB_TOP), fill=ground + (255,))
-    _header(img, st, facet, index, total, accent, dark)
-    return img
+        _blend(front, "rectangle", (0, SUB_TOP - 40, w, SUB_TOP), ground + (255,))
+    return planes(), dark

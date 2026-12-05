@@ -46,6 +46,7 @@ class Style:
     min_font: int = 26                     # ASSUMPTION: minimum label height at 720p
     max_font: int = 40
     fast_cuts: bool = False                # ANIMATION: one cut in a scene as a picture appears (camera.punch_in)
+    parallax: bool = False                 # ANIMATION: 2.5D, the far scenery follows the camera less than the stage
     bg_top: tuple = (247, 248, 252)
     bg_bottom: tuple = (226, 233, 246)
     ink: tuple = (28, 34, 48)
@@ -58,6 +59,18 @@ class Style:
 
     def accent(self, facet: str, shift: int = 0) -> tuple:
         return _ACCENTS[(sum(ord(c) for c in facet) + shift) % len(_ACCENTS)]
+
+
+def over(img: Image.Image, tile: Image.Image, xy: tuple[int, int]) -> None:
+    """Put an RGBA `tile` on `img` at `xy`. On a transparent (RGBA) layer `paste` mixes the colours with the empty
+    pixels, so alpha-compositing is used there; on an RGB frame it is the plain paste."""
+    if img.mode != "RGBA":
+        img.paste(tile, xy, tile)
+        return
+    x, y = xy
+    sx, sy = max(0, -x), max(0, -y)                      # alpha_composite takes no negative position
+    if sx < tile.width and sy < tile.height and x < img.width and y < img.height:
+        img.alpha_composite(tile, (max(0, x), max(0, y)), (sx, sy))
 
 
 @dataclass
