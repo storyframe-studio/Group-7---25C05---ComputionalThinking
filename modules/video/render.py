@@ -34,6 +34,8 @@ LEAD_S = 0.15             # first element appears this long after the scene star
 CROSSFADE_S = 0.30        # transition between scenes
 LOCATION_FADE_S = 0.70    # v4 phase 2: a longer, softer transition when the next scene is in another place
 ZOOM_END = 1.07           # PAN: zoom goes from 1.0 to this
+PAN_S = 0.80              # connected scenes: the stage of a new place pans in over this long
+JOIN_FADE_S = 0.15        # connected scenes of one place: the stage already matches, only soften the join
 # ANIMATION frames are drawn by this many threads (Pillow releases the GIL while it works). The cap is an ASSUMPTION:
 # a hosted server may report far more CPUs than the app may use.
 RENDER_THREADS = max(1, min(4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1))
@@ -167,6 +169,21 @@ def scene_frames(renderer, n: int, fps: int, pool: Optional[ThreadPoolExecutor],
         yield from pool.map(draw, range(start, min(n, start + batch)))
 
 
+def pan(old: np.ndarray, new: np.ndarray, f: float, side: int, st: Style) -> np.ndarray:
+    """The stage part way (f in 0..1) of a pan from `old` to `new`; side +1: the new one comes from the right.
+    Header and subtitle band are those of `new`."""
+    if f >= 1.0:
+        return new
+    top, bottom, w = st.header_h, st.size[1] - st.sub_h, st.size[0]
+    off = int(round(w * f * f * (3.0 - 2.0 * f)))
+    out = new.copy()
+    if side > 0:
+        out[top:bottom] = np.concatenate((old[top:bottom, off:], new[top:bottom, :off]), axis=1)
+    else:
+        out[top:bottom] = np.concatenate((new[top:bottom, w - off:], old[top:bottom, :w - off]), axis=1)
+    return out
+
+
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
                  progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY, short_captions: bool = False) -> dict:
@@ -216,10 +233,15 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
                 ci, prev_last = 0, None
                 for idx, r in enumerate(renderers):
                     f0, f1 = starts[idx], starts[idx + 1]
+                    link = getattr(composed[entries[idx].scene_id], "link", None)       # connected scenes
+                    if link is not None and link.entering:
+                        fades[idx] = JOIN_FADE_S
                     threaded = pool if hasattr(composed[entries[idx].scene_id], "make_renderer") else None
                     for f, arr in enumerate(scene_frames(r, f1 - f0, fps, threaded, RENDER_THREADS), f0):
                         t = (f - f0) / fps
-                        if idx > 0 and prev_last is not None and t < fades[idx]:
+                        if link is not None and link.pan and prev_last is not None:
+                            arr = pan(prev_last, arr, t / min(PAN_S, 0.4 * r.dur), link.pan, st)
+                        elif idx > 0 and prev_last is not None and t < fades[idx]:
                             a = t / fades[idx]
                             arr = (prev_last.astype(np.float32) * (1 - a) + arr.astype(np.float32) * a).astype(np.uint8)
                         if burn_subtitles and cues:

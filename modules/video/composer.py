@@ -47,6 +47,7 @@ class Style:
     max_font: int = 40
     fast_cuts: bool = False                # ANIMATION: one cut in a scene as a picture appears (camera.punch_in)
     parallax: bool = False                 # ANIMATION: 2.5D, the far scenery follows the camera less than the stage
+    connected: bool = False                # ANIMATION: scenes of one place play on one stage (visual_engine/transitions.py)
     bg_top: tuple = (247, 248, 252)
     bg_bottom: tuple = (226, 233, 246)
     ink: tuple = (28, 34, 48)

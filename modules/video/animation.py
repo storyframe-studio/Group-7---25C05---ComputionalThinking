@@ -411,6 +411,7 @@ class AnimatedScene:
     pictures: tuple = ()                              # fast cuts: (appear_s, layers) per picture (empty = per layer)
     breaks: tuple = ()                                # fast cuts: pauses between clauses of the narration, seconds
     planes: tuple = ()                                # parallax: ((image, depth), ...) back to front; () = flat base
+    settled_u: float = 1.0                            # connected scenes: after this the pictures are on their way out
 
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> "LayerRenderer":
         for layer in self.layers:                      # the jointed figure moves its mouth with the real audio length
@@ -452,7 +453,8 @@ class LayerRenderer:
                              for l in self.scene.layers if not hasattr(l, "paint"))
         for appear, layers in pictures:
             u0 = min(1.0, appear / self.dur + 0.2)                       # after the entrance
-            boxes = [b for u in (u0, max(u0, 0.75), 1.0) if (b := self._ink(layers, u))]
+            last = self.scene.settled_u
+            boxes = [b for u in (min(u0, last), min(max(u0, 0.75), last), last) if (b := self._ink(layers, u))]
             if boxes:
                 a, b, c, d = zip(*boxes)
                 items.append((appear, (min(a), min(b), max(c), max(d))))

@@ -126,14 +126,15 @@ def _blend(img: Image.Image, shape: str, xy: tuple, fill: tuple, width: int = 0)
 
 
 def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
-                  art: Image.Image | None = None, variant: int = 0, palette=None) -> Image.Image:
+                  art: Image.Image | None = None, variant: int = 0, palette=None, scenery=None) -> Image.Image:
     """Background, header and ground of one scene, flat. Never touches the subtitle band.
 
     art: an AI background (modules/ai/backdrops.py). It replaces the code-drawn sky and skyline; the ground strip,
     the header and the subtitle band are still drawn by code, so the figure stands on the same line as always.
     palette: (sky top, sky bottom, ground) chosen for THIS topic by the AI object picker; it replaces the domain's
-    colours (an unusual topic no longer gets the generic grey-blue look)."""
-    planes, dark = _planes(domain, st, scene_id, index, accent, art, variant, palette)
+    colours (an unusual topic no longer gets the generic grey-blue look).
+    scenery: (scene_id, index, accent) of another scene whose scenery is drawn (connected scenes of one place)."""
+    planes, dark = _planes(domain, st, *(scenery or (scene_id, index, accent)), art, variant, palette)
     img = planes[0][0].convert("RGBA")
     for plane, _ in planes[1:]:
         img.alpha_composite(plane)
@@ -143,10 +144,10 @@ def draw_backdrop(domain: str, st: Style, facet: str, scene_id: int, index: int,
 
 
 def draw_planes(domain: str, st: Style, facet: str, scene_id: int, index: int, total: int, accent: tuple,
-                art: Image.Image | None = None, variant: int = 0, palette=None) -> tuple:
+                art: Image.Image | None = None, variant: int = 0, palette=None, scenery=None) -> tuple:
     """The same backdrop as separate layers for parallax: ((sky, 0), (far scenery, FAR_DEPTH), (ground, 1)).
     No header: it never moves and is taken from the flat backdrop."""
-    return _planes(domain, st, scene_id, index, accent, art, variant, palette)[0]
+    return _planes(domain, st, *(scenery or (scene_id, index, accent)), art, variant, palette)[0]
 
 
 def _planes(domain, st, scene_id, index, accent, art, variant, palette) -> tuple:

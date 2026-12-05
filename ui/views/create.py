@@ -241,6 +241,7 @@ def _start() -> None:
         engine_kind=ss["engine"], allow_online=bool(ss["allow_online"]), subtitles=ss["subtitles"],
         fast_cuts=bool(ss["fast_cuts"]) and ss["fmt"] == "ANIMATION",
         parallax=bool(ss["parallax"]) and ss["fmt"] == "ANIMATION",
+        connected=bool(ss["connected"]) and ss["fmt"] == "ANIMATION",
         topic_aware=bool(eff["topic_aware"]), language=lang, quality=ss["quality"],
         auto_duration=requested_seconds(ss["topic"])[0] is None,
         ai_read=eff["ai_read"], ai_image=eff["ai_image"], ai_online=bool(ss["ai_online"]), ai_folder=ss["ai_folder"].strip(),
@@ -528,6 +529,8 @@ def _advanced(ctx: dict) -> None:
                     help="Cut to a closer shot on a picture as the narration moves on (at most once per scene; some scenes stay wide).")
         st.checkbox("2.5D depth (parallax)", key=S.seed("parallax"), on_change=S.sync, args=("parallax",),
                     help="The background follows the camera less than the figure and the objects. The effect is subtle.")
+        st.checkbox("Connected scenes", key=S.seed("connected"), on_change=S.sync, args=("connected",),
+                    help="The figure stays on stage and pushes old objects out and pulls new ones in; a new place pans in.")
     if not animation and _ai_active(ss):                     # AI details only matter once the AI switch is on
         st.markdown("**AI details**")
         st.radio("AI reads my input", ["off", "auto", "pollinations", "gemini"], key=S.seed("ai_read"), on_change=S.sync, args=("ai_read",), horizontal=True,

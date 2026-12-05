@@ -21,7 +21,7 @@ from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRender
 from modules.video.stickman import hat_for
 from modules.video.composer import Style
 from modules.video.motion_planner import MotionPlan, plan_motion
-from modules.visual_engine import sync
+from modules.visual_engine import sync, transitions
 from modules.visual_engine.kits import POOLS, draw_backdrop, draw_planes
 from modules.visual_engine.objects import OBJECTS, Ctx
 from modules.visual_engine.topic import CONCEPT_DOMAINS, TopicProfile, find_concepts, trend_of
@@ -209,6 +209,7 @@ class TopicScene:
     location: Optional[str] = None                             # v4 phase 2: the storyboard place (render: longer fade)
     second: Optional[tuple] = None                             # v4 phase 4: (kind, [(action, word, face)]) of a 2nd figure
     planes: tuple = ()                                         # parallax: the backdrop as layers (kits.draw_planes)
+    link: Optional[transitions.Link] = None                    # connected scenes: how it joins its neighbours
     _built: dict = field(default_factory=dict, repr=False)
     _pictures: dict = field(default_factory=dict, repr=False)   # per built key: (appear_s, layers) of each object
 
@@ -227,6 +228,12 @@ class TopicScene:
         room = SECOND_ROOM if self.second else 0
         return (STAGE_MARGIN + room, w - 520) if self.mirror else (520, w - STAGE_MARGIN - room)
 
+    def slots(self, st: Style) -> list[float]:
+        """The x of every object, in the order of `choices`."""
+        x0, x1 = self.region(st)
+        slot_w = (x1 - x0) / max(1, len(self.choices))
+        return [x0 + slot_w * (i + 0.5) for i in range(len(self.choices))]
+
     def build_layers(self, duration_s: float, audio_s: float, st: Style) -> list[Layer]:
         key = (round(duration_s, 3), round(audio_s, 3))
         if key in self._built:
@@ -236,7 +243,12 @@ class TopicScene:
         x0, x1 = self.region(st)
         n = max(1, len(self.choices))
         slot_w = (x1 - x0) / n
-        xs = [x0 + slot_w * (i + 0.5) for i in range(n)]
+        xs = self.slots(st)
+        link = self.link
+        s_side = -1 if self.mirror and self.actor else 1
+        pulled = None                                          # connected: the first new object comes with the pull
+        if link and link.entering:
+            pulled = next((i for i, c in enumerate(self.choices) if c.key not in link.from_x), None)
         layers: list[Layer] = []
         self.sync_log = []
         pictures: list = []
@@ -244,6 +256,8 @@ class TopicScene:
         for i, ch in enumerate(self.choices):
             tm = sync.mention_time(times, ch.word_index)
             ta = sync.appear_time(tm, D, i)
+            if link and link.entering and (i == pulled or ch.key in link.from_x):
+                ta = 0.0                                       # already on its way in when the scene starts
             ctx = Ctx(x=xs[i], gy=GROUND_Y, u0=min(sync.LATEST, max(0.03, ta / D)), accent=self.accent, accent2=self.accent2,
                       energy=self.plan.energy, slot_w=slot_w, x0=x0, x1=x1, variant=_variant(ch.key, self.narration, self.tags),
                       trend=self.trend, partners=tuple(x for j, x in enumerate(xs) if j != i),
@@ -252,6 +266,8 @@ class TopicScene:
             for u_show in shows.get(ch.key, ()):
                 if u_show >= ctx.u0 + 0.02:                    # only once it is on screen
                     built = _pulse_layers(built, u_show)
+            if link:
+                built = transitions.move_object(built, link, ch.key, xs[i], ctx.u0, D, s_side, st.size[0], i == pulled)
             layers += built
             pictures.append((ctx.u0 * D, tuple(built)))
             self.sync_log.append({"object": ch.key, "mention_s": None if tm is None else round(tm, 3),
@@ -264,6 +280,11 @@ class TopicScene:
                                        audio_s=min(audio_s, duration_s), directions=self._figure_directions(), clips=self.clips,
                                        hat=hat_for(self.domain), shadow=FIGURE_SHADOW, enter=self.plan.enter,
                                        mood=self.mood)
+            if link:
+                fig, m = layers[-1], transitions.move_s(D)
+                fig.step_px = transitions.STEP_PX
+                fig.push_s = m if link.push else 0.0
+                fig.pull_s = m if link.pull else 0.0
             if self.second:
                 layers.append(self._second_figure(stage, st, audio_s, duration_s))
         layers.sort(key=lambda l: l.z)
@@ -314,9 +335,16 @@ class TopicScene:
     def make_renderer(self, duration_s: float, audio_s: float, index: int, st: Style) -> LayerRenderer:
         layers = self.build_layers(duration_s, audio_s, st)
         words = sync.word_times(self.narration, min(audio_s, duration_s))
+        camera, settled = self.camera_plan(index, st), 1.0
+        if self.link:                                          # wide at both joins
+            m = transitions.move_s(duration_s)
+            camera = replace(camera, settle_in=transitions.CAMERA_IN_S,
+                             settle_out=m + 0.2 if self.link.leaving else transitions.CAMERA_IN_S)
+            if self.link.leaving:
+                settled = max(0.0, 1.0 - m / max(duration_s, 1e-6))
         renderer = LayerRenderer(AnimatedScene(scene_id=self.scene_id, plan=self.plan, base=self.base, layers=layers,
                                                claim_text=self.claim_text, layout=self.layout,
-                                               camera=self.camera_plan(index, st), planes=self.planes,
+                                               camera=camera, planes=self.planes, settled_u=settled,
                                                pictures=self._pictures[(round(duration_s, 3), round(audio_s, 3))],
                                                breaks=tuple(after[1] for word, after in zip(words, words[1:])
                                                             if word[0][-1] in ",;:")), duration_s, st)
@@ -349,7 +377,9 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
                         backdrop: Optional[Image.Image] = None, variant: int = 0, hints: Sequence[tuple] = (),
                         palette: Optional[tuple] = None, mood: Optional[str] = None, plan_first: bool = False,
                         location: Optional[str] = None, exclude: Sequence[str] = (),
-                        second: Optional[tuple] = None) -> TopicScene:
+                        second: Optional[tuple] = None, anchor: Optional[tuple] = None) -> TopicScene:
+    """anchor (connected scenes): (scene_id, index, accent, mirror) of the first scene of this place; its scenery and
+    its side of the stage are used."""
     base_plan = plan_motion(scene, index, total)
     choices = select_objects(scene.narration, claim_text, profile, index, scene.explain_pattern, recent, hints,
                              plan_first=plan_first)
@@ -364,10 +394,14 @@ def compose_topic_scene(scene: Scene, claim_text: str, profile: TopicProfile, st
     actor = profile.actor
     plan = MotionPlan(scene_id=scene.scene_id, role=base_plan.role, pose=base_plan.pose if actor else "none",
                       prop="+".join(c.key for c in choices), energy=base_plan.energy, mirror=base_plan.mirror, enter=base_plan.enter)
+    if st.connected:                            # the figure stays on stage: it only walks in at the very start
+        plan = replace(plan, enter="walk" if index == 0 else "stand",
+                       mirror=anchor[3] if anchor else plan.mirror)
     accent, accent2 = st.accent(scene.facet), st.accent(scene.facet, 2)
     look = (profile.domain, st, scene.facet, scene.scene_id, index, total, accent)
-    base = draw_backdrop(*look, art=backdrop, variant=variant, palette=palette)
-    planes = draw_planes(*look, art=backdrop, variant=variant, palette=palette) if st.parallax else ()
+    drawn = dict(art=backdrop, variant=variant, palette=palette, scenery=anchor[:3] if anchor else None)
+    base = draw_backdrop(*look, **drawn)
+    planes = draw_planes(*look, **drawn) if st.parallax else ()
     if actor and animation.RIG != "jointed":    # the jointed figure draws its own shadow, which walks with it
         d = ImageDraw.Draw(base, "RGBA")
         fx = st.size[0] - 300 if plan.mirror else 300
@@ -397,14 +431,20 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
     out: dict[int, TopicScene] = {}
     recent: list[tuple] = []
     total = len(scenes)
+    groups = [(locations or {}).get(sc.scene_id) for sc in scenes]
+    anchor = None
     for i, sc in enumerate(scenes):
+        if st.connected and (i == 0 or groups[i] != groups[i - 1]):
+            anchor = (sc.scene_id, i, st.accent(sc.facet), plan_motion(sc, i, total).mirror)
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
                                  backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop), variant=variant,
                                  hints=(picks or {}).get(sc.scene_id, ()),
                                  palette=(scene_palettes or {}).get(sc.scene_id, palette), mood=(moods or {}).get(sc.scene_id),
                                  plan_first=plan_first, location=(locations or {}).get(sc.scene_id),
                                  exclude=tuple((exclude or {}).get(sc.scene_id, ())),
-                                 second=(seconds or {}).get(sc.scene_id))
+                                 second=(seconds or {}).get(sc.scene_id), anchor=anchor)
         out[sc.scene_id] = ts
         recent = (recent + [ts.signature])[-RECENT:]
+    if st.connected:
+        transitions.link_scenes(list(out.values()), groups, st)
     return out

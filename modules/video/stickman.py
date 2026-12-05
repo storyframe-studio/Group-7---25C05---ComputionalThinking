@@ -424,6 +424,13 @@ def add_offsets(p: Pose, d: dict) -> Pose:
     return replace(p, **vals)
 
 
+# connected scenes: the arm angles and lean of pushing away / pulling in
+PUSH = dict(sh_f=82.0, el_f=10.0, sh_b=68.0, el_b=18.0, lean=13.0, head=-6.0, gaze=1.0, hip_f=24.0, kn_f=18.0,
+            hip_b=-22.0, kn_b=0.0, dx=0.0, dy=0.0)
+PULL = dict(sh_f=38.0, el_f=96.0, sh_b=18.0, el_b=104.0, lean=-10.0, head=4.0, gaze=1.0, hip_f=20.0, kn_f=0.0,
+            hip_b=-16.0, kn_b=14.0, dx=0.0, dy=0.0)
+
+
 IMPACT_AT = {"surprised": 0.1, "cheer": 0.3, "idea": 0.22, "angry": 0.35}
 
 
@@ -658,6 +665,9 @@ class StickmanLayer(Layer):
     enter: str = "walk"                              # "walk" | "stand" (see motion_planner.ENTER_EVERY)
     silent: bool = False                             # v4 phase 4: a listener never moves its mouth
     size: float = 1.0                                # v4 phase 4: 0.72 = a child (scaled around the feet)
+    push_s: float = 0.0                              # connected scenes: push the old objects out over the last seconds
+    pull_s: float = 0.0                              # ... and pull the new ones in over the first seconds
+    step_px: float = 0.0                             # how far the figure steps towards the objects to do it
     _cache: dict = field(default_factory=dict, repr=False)
 
     def impacts(self, dur: float) -> list[float]:
@@ -743,6 +753,25 @@ class StickmanLayer(Layer):
             cur = replace(cur, expr=self.mood)
         if abs(cur.gaze) < 0.05 and b.action not in MOVING:          # eyes alive while the body is calm
             cur = replace(cur, gaze=eye_drift(t, self.seed))
+        return self._push_pull(cur, x, t, dur)
+
+    def _push_pull(self, cur: Pose, x: float, t: float, dur: float) -> tuple[Pose, float]:
+        """Connected scenes: arms out pushing at the end; the next scene starts in that very pose and pulls."""
+        reach = self.step_px * self.stage.s
+        if self.pull_s > 0 and t < self.pull_s:
+            f = t / self.pull_s
+            tug = smooth(min(1.0, f / 0.6))                       # hands out -> hands drawn in
+            pose = blend(replace(cur, **PUSH), replace(cur, **PULL), tug)
+            back = smooth(max(0.0, (f - 0.6) / 0.4))              # then back to what the scene does
+            return blend(pose, cur, back), x + reach * (1.0 - tug)
+        if self.push_s > 0 and t > dur - self.push_s:
+            f = min(1.0, (t - (dur - self.push_s)) / self.push_s)
+            k = smooth(min(1.0, f / 0.45))
+            pose = blend(cur, replace(cur, **PUSH), k)
+            if k < 1.0:                                           # a step while getting there
+                swing = 20.0 * math.sin(math.pi * k)
+                pose = replace(pose, hip_f=pose.hip_f + swing, hip_b=pose.hip_b - swing, kn_b=pose.kn_b + swing)
+            return pose, x + reach * k
         return cur, x
 
     def accents(self, dur: float) -> list[float]:

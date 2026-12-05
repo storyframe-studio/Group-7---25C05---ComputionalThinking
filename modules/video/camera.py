@@ -61,6 +61,8 @@ class CameraPlan:
 
     shots: tuple = field(default_factory=tuple)       # fast cuts: (CameraPlan before the cut, CameraPlan after it)
     cut_s: float = 0.0                                # ... and when the cut happens, seconds into the scene
+    settle_in: float = 0.0                            # connected scenes: wide at the start / end of the scene, the
+    settle_out: float = 0.0                           # ... zoom comes in / goes back over this many seconds
 
     def __post_init__(self):
         if self.kind not in KINDS:
@@ -71,12 +73,21 @@ class CameraPlan:
 
     # ---- where the camera looks at time t
     def state(self, t: float, dur: float) -> tuple[float, float, float, float, float]:
+        z, ax, ay, dx, dy = self._shot(t, dur)
+        w = 1.0
+        if self.settle_in > 0:
+            w = min(w, smooth(min(1.0, max(0.0, t / self.settle_in))))
+        if self.settle_out > 0:                                   # fully wide from the last frames on
+            w = min(w, smooth(min(1.0, max(0.0, (dur - t - 0.05) / self.settle_out))))
+        return 1.0 + (z - 1.0) * w, ax, ay, dx * w, dy * w
+
+    def _shot(self, t: float, dur: float) -> tuple[float, float, float, float, float]:
         """(zoom, anchor x, anchor y, shake dx, shake dy) at time t of a scene of `dur` seconds."""
         if self.shots:
             i = 0 if t < self.cut_s else 1
             start, length = (0.0, self.cut_s) if i == 0 else (self.cut_s, dur - self.cut_s)
             local = tuple(x - start for x in self.impacts)
-            return replace(self.shots[i], impacts=local, shake=self.shake).state(t - start, length)
+            return replace(self.shots[i], impacts=local, shake=self.shake)._shot(t - start, length)
         f = smooth(min(1.0, max(0.0, t / max(dur, 1e-6))))
         if self.kind == "static":
             f = 0.0

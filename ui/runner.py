@@ -235,6 +235,7 @@ class GenParams:
     keep_all: bool = False                 # edited video: never leave a scene out
     fast_cuts: bool = False                # ANIMATION: cut between wide and close shots inside a scene
     parallax: bool = False                 # ANIMATION: 2.5D depth, the far scenery moves less than the stage
+    connected: bool = False                # ANIMATION: scenes of one place play on one stage, new places pan in
 
 
 @dataclass
@@ -265,6 +266,7 @@ def _record(p: GenParams, pid: str, voice, engine_name: str, res, facts: dict, n
         "options": {"subtitles": p.subtitles, "topic_aware": p.topic_aware, "quality": p.quality,
                     **({"fast_cuts": True} if p.fast_cuts else {}),
                     **({"parallax": True} if p.parallax else {}),
+                    **({"connected": True} if p.connected else {}),
                     **({"ai_read": p.ai_read, "ai_image": p.ai_image} if (p.ai_read, p.ai_image) != ("off", "off") else {})},
         "pipeline": facts,
         "claims": [{"claim_id": c.claim_id, "text": c.text, "facet": c.facet, "importance": c.importance}
@@ -340,11 +342,12 @@ def generate(p: GenParams, progress: Optional[Callable[[float, str], None]] = No
                               *(() if backdrops is None else ("backdrop", p.ai_backdrop)),
                               *(("auto-duration",) if p.auto_duration else ()),
                               *(("fast-cuts",) if p.fast_cuts else ()),
-                              *(("parallax",) if p.parallax else ()))
+                              *(("parallax",) if p.parallax else ()),
+                              *(("connected",) if p.connected else ()))
     out = storage.videos_dir() / f"{pid}.mp4"
     res = make_video(text, claims, out, engine=engine, voice=voice, speed=p.speed,
                      reference_text=p.reference if p.source == "text" else "", t_target=p.t_target, budget=p.budget,
-                     output_format=OutputFormat(p.fmt), style=Style(fast_cuts=p.fast_cuts, parallax=p.parallax), burn_subtitles=p.subtitles in ("burn", "short"),
+                     output_format=OutputFormat(p.fmt), style=Style(fast_cuts=p.fast_cuts, parallax=p.parallax, connected=p.connected), burn_subtitles=p.subtitles in ("burn", "short"),
                      soft_subtitles=p.subtitles == "track", short_captions=p.subtitles == "short", visual_engine=p.topic_aware, progress=progress, quality=p.quality,
                      art=ai.art if ai else None, visuals=ai.visuals if ai else None,
                      ai_notes=ai.notes if ai else (), on_stage=on_stage, director=director, backdrops=backdrops,
