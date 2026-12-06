@@ -458,13 +458,16 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
     recent: list[tuple] = []
     total = len(scenes)
     groups = [(locations or {}).get(sc.scene_id) for sc in scenes]
+    if st.connected:
+        groups = transitions.runs(groups)                      # a long place is shown from a new view every few scenes
     anchor = None
     for i, sc in enumerate(scenes):
         if st.connected and (i == 0 or groups[i] != groups[i - 1]):
             side = plan_motion(scenes[0], 0, total).mirror     # one side all video: only the stage pans
             anchor = (sc.scene_id, i, st.accent(sc.facet), side)
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
-                                 backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop), variant=variant,
+                                 backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop),
+                                 variant=variant + (2 * groups[i][1] if st.connected else 0),
                                  hints=(picks or {}).get(sc.scene_id, ()),
                                  palette=(scene_palettes or {}).get(sc.scene_id, palette), mood=(moods or {}).get(sc.scene_id),
                                  plan_first=plan_first, location=(locations or {}).get(sc.scene_id),

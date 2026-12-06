@@ -62,6 +62,8 @@ For EACH scene give:
    clock = time, trophy = success, shield = safety). Never use a menu object for something it does not show: "animal"
    is a four-legged beast, never people; "house" is one home; "sound" is a loudspeaker. PEOPLE are acted by the stick
    figure, never shown as objects. Fewer is better than a weak picture. At most one "wide" object per scene.
+   A MENU object counts only if it is the SAME thing the sentence names, not a related one (a rocket is not a
+   satellite, gears are not a steam engine, noodles are not bread, a price tag is not fire): then use a NEW name.
    At most {max_new} different new names in the whole video; reuse a name in other scenes.
    MATCH THE TIME of the story: for history or old times never show modern things (no "building" skyscrapers, no
    "sound" loudspeaker, no phone, car or camera) - use what existed then (temple, drum, pottery, a NEW "wooden house").

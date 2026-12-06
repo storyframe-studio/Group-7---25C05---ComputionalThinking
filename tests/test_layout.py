@@ -94,3 +94,47 @@ def test_one_presenter_while_the_stage_pans(monkeypatch, parallax):
 def test_the_presenter_keeps_one_side_all_video():
     composed, st = video(locations=PLACES)
     assert len({figure(t, st).stage.fx for t in composed.values()}) == 1
+
+
+# ------------------------------------------------------------------ wave 3
+def test_a_long_place_is_split_into_runs_of_four_with_a_new_view_and_a_pan():
+    from core.models import Scene
+    from modules.visual_engine import analyse_topic, compose_topic_scenes
+    texts = [f"The market sells bread and fish on day {i} for the town." for i in range(10)]
+    scenes = [Scene(scene_id=i, narration=t, explain_pattern="example", importance=0.7, facet="science")
+              for i, t in enumerate(texts)]
+    st = Style(connected=True)
+    from PIL import Image
+    art = Image.linear_gradient("L").rotate(90).resize((2000, 600)).convert("RGB")      # changes along x
+    composed = list(compose_topic_scenes(scenes, analyse_topic("market", texts), st, backdrop=art,
+                                         locations={i: "valley" for i in range(10)}).values())
+    stage = slice(st.header_h, 600)
+    base = [np.asarray(c.base)[stage] for c in composed]
+    assert all(np.array_equal(base[0], b) for b in base[:4])
+    assert all(np.array_equal(base[4], b) for b in base[4:8])
+    assert not np.array_equal(base[0], base[4]) and not np.array_equal(base[4], base[8])
+    assert [c.link.pan != 0 for c in composed] == [i in (4, 8) for i in range(10)]
+    assert [c.link.entering for c in composed] == [i not in (0, 4, 8) for i in range(10)]
+
+
+def test_the_pond_has_soft_edges_not_a_box():
+    from modules.visual_engine.objects import Ctx, fish
+    c = Ctx(x=800, gy=GROUND_Y, u0=0.1, accent=(1, 2, 3), accent2=(4, 5, 6), x0=520, x1=1180)
+    pond = next(l for l in fish(c) if l.name == "pond").sprite.getchannel("A")
+    box = pond.point(lambda v: 255 if v > 0 else 0).getbbox()
+    a = np.asarray(pond).astype(int)[box[1]:box[3], box[0]:box[2]]
+    row = a[a.shape[0] // 2]
+    assert a.max() > 110                                             # still clearly water in the middle
+    assert np.abs(np.diff(row)).max() < 40                           # no hard edge anywhere along the row
+    assert np.abs(np.diff(a[:, a.shape[1] // 2])).max() < 40
+
+
+def test_a_stone_tool_has_a_ready_made_picture():
+    from modules.visual_engine import library
+    assert library.find("stone tool") is not None
+
+
+def test_the_prompts_ask_for_self_contained_sentences_and_exact_pictures():
+    from modules.ai import reader, storyboard
+    assert "on its own" in reader.SYSTEM
+    assert "SAME thing" in storyboard.SYSTEM

@@ -26,6 +26,7 @@ VISIT_ROOM = 130.0        # ... ending at least this far short of the objects' a
 VISIT_MIN_PX = 40.0       # ... and not at all when there is room for less than this
 PUSH_EVERY = 4            # the figure pushes / pulls at one in this many joins where objects leave
 VISIT_GAP = 3             # walks to an object: at least this many scenes apart ...
+RUN_MAX = 4               # a place plays at most this many scenes on one view; then the stage pans to a new view of it
 VISIT_MAX = 4             # ... and at most this many in a video
 EARLY_S = 0.4             # a new object is pulled in only when its word comes this early (within quality.SYNC_TOL_S)
 READY_U = 0.25            # a kept / pulled object skips its own entrance: it is shown as it is this far later
@@ -108,6 +109,15 @@ def plan_visit(figure, named_s, edge: float, duration_s: float, link: Link) -> N
                for b in figure.beats(duration_s))
     if not busy:
         figure.visit, figure.visit_px = start, stride
+
+
+def runs(places: Sequence) -> list:
+    """The place of every scene, with its run: a place that lasts longer than RUN_MAX scenes is cut into runs."""
+    out, n = [], 0
+    for i, p in enumerate(places):
+        n = n + 1 if i and places[i - 1] == p else 0
+        out.append((p, n // RUN_MAX))
+    return out
 
 
 def link_scenes(scenes: Sequence, groups: Sequence, st) -> None:

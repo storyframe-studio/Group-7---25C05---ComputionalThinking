@@ -35,6 +35,8 @@ Rules:
 - Give between {n_lo} and {n_hi} scenes (never fewer than {n_lo}) in the order the video should tell them.
 - "claim": ONE sentence of {long_w}-{max_w} words (aim for about 18), in the same language as the input. Short
   sentences are not enough: the narration of all claims together must fill the whole video.
+  Every claim must make sense on its own: it may be dropped to fit the length, so never refer back to another claim
+  (no "they", "their", "this", "those", "then" for something named in an earlier claim): name the subject again.
 {claim_rule}
 - "facet": one or two lowercase words naming the theme (e.g. science, health, daily life, economy).
 - "importance": number from 0 to 1.

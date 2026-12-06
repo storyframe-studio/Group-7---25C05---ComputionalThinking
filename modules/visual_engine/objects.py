@@ -511,7 +511,10 @@ def bird(c: Ctx) -> list[Layer]:
 
 
 def fish(c: Ctx) -> list[Layer]:
-    pond = spr(("pond",), (940, 190), (470, 190), lambda d, k: _rrect(d, k, (0, 0, 940, 190), 40, fill=(70, 150, 225, 175)))
+    def lake(d, k):                                    # soft edges: rings of growing opacity, no box
+        for i in range(44):
+            _ell(d, k, (i * 9.5, i * 2.0, 940 - i * 9.5, 190 - i * 0.7), fill=(70, 150, 225, int(175 * min(1.0, (i + 1) / 22))))
+    pond = spr(("pond",), (940, 190), (470, 190), lake)
     body = spr(("fish",), (120, 70), (60, 35), lambda d, k: (
         _ell(d, k, (10, 12, 100, 58), fill=(240, 150, 60), outline=INK, width=4), _circle(d, k, (84, 30), 4, fill=INK)))
     tail = spr(("fish_tail",), (50, 60), (4, 30), lambda d, k: _poly(d, k, [(4, 30), (46, 6), (46, 54)], fill=(240, 150, 60), outline=INK))
