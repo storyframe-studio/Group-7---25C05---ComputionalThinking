@@ -1,0 +1,23 @@
+.vs/
+.vscode/
+__pycache__/
+.pytest_cache/
+*.user
+*.suo
+x64/
+Debug/
+Release/
+.env
+env/
+venv/
+outputs/voice_previews/
+
+outputs/videos/
+*_work/
+__pycache__/
+.pytest_cache/
+
+outputs/ai_cache/
+
+# API keys: never commit them (repo is public). On the server they go in the platform Secrets box.
+.streamlit/secrets.toml

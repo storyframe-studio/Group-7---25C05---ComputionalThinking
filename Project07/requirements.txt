@@ -1,0 +1,9 @@
+pytest
+streamlit>=1.31   # the workspace UI uses st.container(border=True) and a custom dark theme (.streamlit/config.toml)
+pandas
+edge-tts>=7.0   # Edge neural voices (also the 'Hear this voice' preview); the default voice on the server
+gTTS>=2.5       # Google voice, used only when the Edge service sends no audio (voice.FallbackEngine)
+# Video maker (same as requirements-video.txt): Streamlit Cloud installs ONLY this file, so they are listed here too
+Pillow
+numpy
+imageio-ffmpeg
