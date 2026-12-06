@@ -69,6 +69,14 @@ class _Map:
     def __call__(self, u: float) -> float:
         return self.track(u) * self.k + self.c
 
+    @property
+    def keys(self):
+        """The key points, mapped (code that reshapes a track reads them)."""
+        return tuple((u, v * self.k + self.c) for u, v in self.track.keys)
+
+    def __getattr__(self, name):                  # anything else a Track has (ease ...)
+        return getattr(self.track, name)
+
 
 def place(layers: Sequence[Layer], where: tuple[float, float, float], ground: float) -> list[Layer]:
     centre, shift, k = where

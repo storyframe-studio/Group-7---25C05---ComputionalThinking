@@ -138,3 +138,13 @@ def test_the_prompts_ask_for_self_contained_sentences_and_exact_pictures():
     from modules.ai import reader, storyboard
     assert "on its own" in reader.SYSTEM
     assert "SAME thing" in storyboard.SYSTEM
+
+
+def test_a_placed_object_can_still_pulse_when_the_figure_presents_it():
+    from modules.visual_engine.engine import _pulse_layers
+    from modules.visual_engine.objects import Ctx
+    c = Ctx(x=800, gy=GROUND_Y, u0=0.1, accent=(1, 2, 3), accent2=(4, 5, 6), x0=520, x1=1180)
+    for key in OBJECTS:
+        placed = layout.place(OBJECTS[key].build(c), (800.0, -120.0, 0.6), GROUND_Y)
+        pulsed = _pulse_layers(placed, 0.5)
+        assert all(abs(p.scale(0.5) - l.scale(0.5) * 1.14) < 0.05 * max(1, l.scale(0.5)) for p, l in zip(pulsed, placed)), key
