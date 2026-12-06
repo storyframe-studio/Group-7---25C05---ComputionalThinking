@@ -22,7 +22,7 @@ from modules.video.animation import (GROUND_Y, AnimatedScene, Layer, LayerRender
 from modules.video.stickman import hat_for
 from modules.video.composer import Style
 from modules.video.motion_planner import MotionPlan, plan_motion
-from modules.visual_engine import sync, transitions
+from modules.visual_engine import layout, sync, transitions
 from modules.visual_engine.kits import POOLS, draw_backdrop, draw_planes
 from modules.visual_engine.objects import OBJECTS, Ctx
 from modules.visual_engine.topic import CONCEPT_DOMAINS, TopicProfile, find_concepts, trend_of
@@ -235,6 +235,24 @@ class TopicScene:
         slot_w = (x1 - x0) / max(1, len(self.choices))
         return [x0 + slot_w * (i + 0.5) for i in range(len(self.choices))]
 
+    def _ctx(self, i: int, u0: float, st: Style) -> Ctx:
+        ch, xs, (x0, x1) = self.choices[i], self.slots(st), self.region(st)
+        return Ctx(x=xs[i], gy=GROUND_Y, u0=u0, accent=self.accent, accent2=self.accent2, energy=self.plan.energy,
+                   slot_w=(x1 - x0) / max(1, len(self.choices)), x0=x0, x1=x1,
+                   variant=_variant(ch.key, self.narration, self.tags), trend=self.trend,
+                   partners=tuple(x for j, x in enumerate(xs) if j != i),
+                   rain=ch.key == "cloud" and self.domain == "weather")
+
+    def placed(self, i: int, st: Style) -> tuple[float, float, float]:
+        """(centre, shift, scale) of object i (layout.placement). Measured on a reference build, so it does not
+        depend on the scene's length and the next scene knows where a kept object stood."""
+        w = st.size[0]
+        fx = (w - 300 if self.mirror else 300) if self.actor else None
+        second = (SECOND_EDGE if self.mirror else w - SECOND_EDGE) if self.actor and self.second else None
+        x, half = self.slots(st)[i], (self.region(st)[1] - self.region(st)[0]) / max(1, len(self.choices)) / 2
+        found = layout.extent(OBJECTS[self.choices[i].key].build(self._ctx(i, 0.05, st)), 0.5)
+        return layout.placement(found, (x - half, x + half), layout.clear_area(fx, second, w))
+
     def build_layers(self, duration_s: float, audio_s: float, st: Style) -> list[Layer]:
         key = (round(duration_s, 3), round(audio_s, 3))
         if key in self._built:
@@ -261,16 +279,15 @@ class TopicScene:
             kept = bool(link and link.entering and ch.key in link.from_x)
             if kept or i == pulled:
                 ta = 0.0                                       # already there / on its way in when the scene starts
-            ctx = Ctx(x=xs[i], gy=GROUND_Y, u0=min(sync.LATEST, max(0.03, ta / D)), accent=self.accent, accent2=self.accent2,
-                      energy=self.plan.energy, slot_w=slot_w, x0=x0, x1=x1, variant=_variant(ch.key, self.narration, self.tags),
-                      trend=self.trend, partners=tuple(x for j, x in enumerate(xs) if j != i),
-                      rain=ch.key == "cloud" and self.domain == "weather")
+            ctx = self._ctx(i, min(sync.LATEST, max(0.03, ta / D)), st)
             built = OBJECTS[ch.key].build(ctx)
+            where = self.placed(i, st)                         # in its own lane, clear of the figures
+            built = layout.place(built, where, GROUND_Y)
             for u_show in shows.get(ch.key, ()):
                 if u_show >= ctx.u0 + 0.02:                    # only once it is on screen
                     built = _pulse_layers(built, u_show)
             if link:
-                built = transitions.move_object(built, link, ch.key, xs[i], ctx.u0, D, s_side, st.size[0], i == pulled)
+                built = transitions.move_object(built, link, ch.key, xs[i] + where[1], ctx.u0, D, s_side, st.size[0], i == pulled)
             layers += built
             pictures.append((ctx.u0 * D, tuple(built)))
             self.sync_log.append({"object": ch.key, "mention_s": None if tm is None else round(tm, 3),
@@ -444,7 +461,8 @@ def compose_topic_scenes(scenes: Sequence[Scene], profile: TopicProfile, st: Sty
     anchor = None
     for i, sc in enumerate(scenes):
         if st.connected and (i == 0 or groups[i] != groups[i - 1]):
-            anchor = (sc.scene_id, i, st.accent(sc.facet), plan_motion(sc, i, total).mirror)
+            side = plan_motion(scenes[0], 0, total).mirror     # one side all video: only the stage pans
+            anchor = (sc.scene_id, i, st.accent(sc.facet), side)
         ts = compose_topic_scene(sc, sc.narration, profile, st, i, total, recent, (directions or {}).get(sc.scene_id), clips,
                                  backdrop=(scene_backdrops or {}).get(sc.scene_id, backdrop), variant=variant,
                                  hints=(picks or {}).get(sc.scene_id, ()),

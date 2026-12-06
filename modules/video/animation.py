@@ -468,6 +468,13 @@ class LayerRenderer:
         diff = ImageChops.difference(img.convert("RGB"), base.convert("RGB")).convert("L")
         return diff.point(lambda v: 255 if v > 40 else 0).getbbox()
 
+    def _shown(self, presenter: bool) -> list:
+        return self.scene.layers if presenter else [l for l in self.scene.layers if l.name != "stickman"]
+
+    def paint_presenter(self, img: Image.Image, t: float) -> None:
+        u = min(1.0, max(0.0, t / self.dur))
+        self._paste(img, [l for l in self.scene.layers if l.name == "stickman"], u)
+
     def _paste(self, img: Image.Image, layers, u: float) -> None:
         index = {id(l): i for i, l in enumerate(self.scene.layers)}
         for layer in layers:
@@ -499,17 +506,17 @@ class LayerRenderer:
         self._cache[key] = spr
         return spr
 
-    def frame(self, t: float) -> np.ndarray:
+    def frame(self, t: float, presenter: bool = True) -> np.ndarray:
         u = min(1.0, max(0.0, t / self.dur))
         if self.scene.planes and self.camera is not None:
-            return np.asarray(self._frame_planes(u))
+            return np.asarray(self._frame_planes(u, presenter))
         img = self.scene.base.copy()
-        self._paste(img, self.scene.layers, u)
+        self._paste(img, self._shown(presenter), u)
         if self.camera is not None:                    # film the stage; header and subtitle band stay fixed
             img = self.camera.apply(img, u * self.dur, self.dur, self.region)
         return np.asarray(img)
 
-    def split(self, t: float) -> Optional[tuple]:
+    def split(self, t: float, presenter: bool = True) -> Optional[tuple]:
         """Parallax: (far scenery RGB, stage RGBA) of the unfilmed frame as arrays, for a layered pan; None without
         planes. No header."""
         if not self.scene.planes:
@@ -520,18 +527,18 @@ class LayerRenderer:
         for img, _ in middle:
             back.alpha_composite(img)
         layers = Image.new("RGBA", self.scene.base.size, (0, 0, 0, 0))
-        self._paste(layers, self.scene.layers, u)
+        self._paste(layers, self._shown(presenter), u)
         stage = front.copy()
         stage.alpha_composite(layers)
         return np.asarray(back.convert("RGB")), np.asarray(stage)
 
-    def _frame_planes(self, u: float) -> Image.Image:
+    def _frame_planes(self, u: float, presenter: bool = True) -> Image.Image:
         """Parallax: every plane is filmed with its own depth; the figure and the pictures stand on the front one.
         Header and subtitle band come from the unfilmed flat frame."""
         from modules.video.camera import feather
         t, region = u * self.dur, self.region
         layers = Image.new("RGBA", self.scene.base.size, (0, 0, 0, 0))
-        self._paste(layers, self.scene.layers, u)
+        self._paste(layers, self._shown(presenter), u)
         flat = self.scene.base.convert("RGBA")
         flat.alpha_composite(layers)
         (sky, _), *middle, (front, front_depth) = self.scene.planes

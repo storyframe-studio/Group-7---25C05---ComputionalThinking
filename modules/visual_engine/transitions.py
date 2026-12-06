@@ -72,7 +72,7 @@ def move_object(layers: Sequence[Layer], link: Link, key: str, x: float, u0: flo
     D, m = duration_s, move_s(duration_s)
     off = (width - x + OFF_PX) if s > 0 else -(x + OFF_PX)
     start = None
-    if link.entering and key in link.from_x:
+    if link.entering and key in link.from_x:                  # x: where it stands in this scene
         start = link.from_x[key] - x
     elif pulled:
         start = off
@@ -128,5 +128,6 @@ def link_scenes(scenes: Sequence, groups: Sequence, st) -> None:
         ts.link = Link(
             entering=entering, leaving=leaving, push=push, pull=entering and pushed, keep_out=keep_out, may_visit=visit,
             pan=0 if i == 0 or entering else (-1 if scenes[i - 1].mirror else 1),
-            from_x=dict(zip(scenes[i - 1].objects, scenes[i - 1].slots(st))) if entering else {})
+            from_x={key: x + scenes[i - 1].placed(j, st)[1] for j, (key, x) in
+                    enumerate(zip(scenes[i - 1].objects, scenes[i - 1].slots(st)))} if entering else {})
         pushed = push

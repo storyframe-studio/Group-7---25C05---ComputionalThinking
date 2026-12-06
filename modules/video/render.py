@@ -218,6 +218,20 @@ def pan_planes(old: tuple, new: tuple, header: np.ndarray, f: float, side: int, 
     return out
 
 
+def joined(before: np.ndarray, before_split: Optional[tuple], r, t: float, part: float, side: int, st: Style) -> np.ndarray:
+    """A frame of a pan between two places: the two stages slide without their presenters (before / before_split are
+    the old stage without it) and the presenter is drawn once, standing still."""
+    new = r.frame(t, presenter=False)
+    new_split = r.split(t, presenter=False) if before_split is not None else None
+    if new_split is not None:
+        out = pan_planes(before_split, new_split, new, part, side, st, before)
+    else:
+        out = pan(before, new, part, side, st)
+    img = Image.fromarray(np.ascontiguousarray(out))
+    r.paint_presenter(img, t)
+    return np.asarray(img)
+
+
 def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: VoiceRecorder, out_path: Path,
                  st: Style = Style(), fps: int = 24, burn_subtitles: bool = True, soft_subtitles: bool = True,
                  progress: Optional[Callable[[float, str], None]] = None, quality: str = DEFAULT_QUALITY, short_captions: bool = False) -> dict:
@@ -270,15 +284,17 @@ def render_video(timeline, composed: Mapping[int, ComposedScene], recorder: Voic
                     link = getattr(composed[entries[idx].scene_id], "link", None)       # connected scenes
                     if link is not None and link.entering:
                         fades[idx] = JOIN_FADE_S
-                    old_split = renderers[idx - 1].split(renderers[idx - 1].dur) \
-                        if link is not None and link.pan and idx and hasattr(renderers[idx - 1], "split") else None
+                    before = old_split = None                            # a pan: the old stage without its presenter
+                    if link is not None and link.pan and idx and hasattr(renderers[idx - 1], "split"):
+                        old = renderers[idx - 1]
+                        before, old_split = old.frame(old.dur, presenter=False), old.split(old.dur, presenter=False)
                     threaded = pool if hasattr(composed[entries[idx].scene_id], "make_renderer") else None
                     for f, arr in enumerate(scene_frames(r, f1 - f0, fps, threaded, RENDER_THREADS), f0):
                         t = (f - f0) / fps
                         if link is not None and link.pan and prev_last is not None:
                             part = t / pan_s(r.dur)
-                            if part < 1.0 and old_split is not None and (new_split := r.split(t)) is not None:
-                                arr = pan_planes(old_split, new_split, arr, part, link.pan, st, prev_last)
+                            if part < 1.0 and before is not None:
+                                arr = joined(before, old_split, r, t, part, link.pan, st)
                             else:
                                 arr = pan(prev_last, arr, part, link.pan, st)
                         elif idx > 0 and prev_last is not None and t < fades[idx]:

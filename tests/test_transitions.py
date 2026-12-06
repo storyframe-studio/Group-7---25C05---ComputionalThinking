@@ -103,7 +103,8 @@ def test_an_object_of_both_scenes_stays_and_slides_to_its_new_place():
     assert pairs, "the texts must share an object"
     a, b, key = pairs[0]
     assert objects_at(a, st, D)[key] is not None
-    moved = b.link.from_x[key] - b.slots(st)[b.objects.index(key)]      # how far it has to slide
+    i = b.objects.index(key)
+    moved = b.link.from_x[key] - (b.slots(st)[i] + b.placed(i, st)[1])  # how far it has to slide (into its lane)
     start, settled = objects_at(b, st, 0.0)[key], objects_at(b, st, 2.5)[key]
     assert start - settled == pytest.approx(moved, abs=40)
 
