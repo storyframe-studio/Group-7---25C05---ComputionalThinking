@@ -30,7 +30,7 @@ _STOP = frozenset("the a an of to in on at and or but is are was were be it its 
                   "which than then so can may will during over into your you we they their".split())
 
 SYSTEM = """You prepare scenes for an explainer video. Read the user's input and answer with JSON only:
-{{"subject":"...","scenes":[{{"claim":"...","facet":"...","importance":0.0,"pattern":"...","visual":"..."}}]}}
+{{"subject":"...","scenes":[{{"claim":"...","facet":"...","importance":0.0,"needs_previous":false,"pattern":"...","visual":"..."}}]}}
 Rules:
 - Give between {n_lo} and {n_hi} scenes (never fewer than {n_lo}) in the order the video should tell them.
 - "claim": ONE sentence of {long_w}-{max_w} words (aim for about 18), in the same language as the input. Short
@@ -40,6 +40,7 @@ Rules:
 {claim_rule}
 - "facet": one or two lowercase words naming the theme (e.g. science, health, daily life, economy).
 - "importance": number from 0 to 1.
+- "needs_previous": true only if the claim still leans on the claim before it (a pronoun or "then"); else false.
 - "pattern": one of cause_effect, comparison, step_by_step, trend, analogy.
 - "visual": an ENGLISH description (max 30 words) of ONE simple picture that shows exactly what the claim says:
   the main objects, what they do, and the setting. No text, letters, numbers, logos or real people's names.
@@ -203,7 +204,7 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
     if not isinstance(scenes, list):
         raise ValueError("no 'scenes' list in the answer")
     grounded = bool(reference.strip())
-    claims, visuals, rejected, seen = [], {}, [], set()
+    claims, visuals, rejected, seen, leaning = [], {}, [], set(), set()
     for item in scenes:
         if not isinstance(item, dict):
             continue
@@ -220,6 +221,8 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
             rejected.append(f"{text[:60]!r}: {why}")
             continue
         seen.add(text.lower())
+        if item.get("needs_previous") is True:
+            leaning.add(text)
         i = len(claims)
         try:
             imp = float(item.get("importance", 0.6))
@@ -246,6 +249,10 @@ def _from_llm(llm: LLM, topic: str, reference: str, n_scenes: int) -> ReadResult
             kept[i] = replace(c, claim_id=cid, order=i)
         claims, visuals = kept, new_vis
         notes = [check.note] if check.note else []
+    for i in range(len(claims) - 1, 0, -1):          # a claim that leans on the one before is never dropped without it
+        if claims[i].text in leaning:                # (the lower importance goes first when time must be cut)
+            claims[i - 1] = replace(claims[i - 1], importance=round(min(0.99, max(claims[i - 1].importance,
+                                                                                  claims[i].importance + 0.01)), 3))
     return ReadResult(claims, visuals, True, grounded, llm.name, notes=notes, rejected=rejected)
 
 

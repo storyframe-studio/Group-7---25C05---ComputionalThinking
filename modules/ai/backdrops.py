@@ -26,11 +26,13 @@ from PIL import Image
 from modules.ai.images import ImageProvider
 from modules.ai.net import AIError
 
-VERSION = 1                                   # bump to make every domain picture again (new prompts)
+VERSION = 2                                   # bump to make every domain picture again (new prompts)
 STYLE = ("simple flat 2D vector background illustration for an animated explainer video, wide 16:9 landscape, "
          "soft muted pastel colors, low detail and low contrast, the middle of the picture is calm and mostly empty, "
-         "a flat plain ground strip across the whole bottom, no people, no animals, no characters, no vehicles")
-NEGATIVE = "no text, no letters, no numbers, no signs, no logos, no watermark"
+         "a flat plain ground strip across the whole bottom, seen from the side at eye level with a straight horizontal "
+         "horizon, no people, no animals, no characters, no vehicles")
+NEGATIVE = ("no text, no letters, no numbers, no signs, no logos, no watermark, no aerial view, no top-down view, "
+            "no bird's-eye view, no isometric view")
 BACKDROP_SCENES = {
     "economy": "a calm modern city skyline with simple low buildings with plain walls, a few round trees, warm morning light",
     "sleep": "a peaceful night landscape with soft rolling hills, a few distant houses with warm windows, gentle clouds and stars",

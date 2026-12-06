@@ -148,3 +148,9 @@ def test_a_placed_object_can_still_pulse_when_the_figure_presents_it():
         placed = layout.place(OBJECTS[key].build(c), (800.0, -120.0, 0.6), GROUND_Y)
         pulsed = _pulse_layers(placed, 0.5)
         assert all(abs(p.scale(0.5) - l.scale(0.5) * 1.14) < 0.05 * max(1, l.scale(0.5)) for p, l in zip(pulsed, placed)), key
+
+
+def test_backdrops_are_asked_for_in_side_view_not_from_above():
+    from modules.ai.backdrops import backdrop_prompt
+    p = backdrop_prompt("nature", "an ancient valley with a river")
+    assert "eye level" in p and "horizontal horizon" in p and "no top-down view" in p

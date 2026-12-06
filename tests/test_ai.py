@@ -454,3 +454,18 @@ def test_named_buildings_are_described_by_shape_so_no_name_is_painted_on_them():
     for keep in ("a piggy bank with a coin", "a river bank with reeds", "batteries store energy", "a shopping basket of fruit"):
         assert I.sanitize_visual(keep) == keep
     assert "no name, sign or lettering" in I.build_prompt("a classical building")
+
+
+def test_a_claim_that_needs_the_one_before_it_keeps_that_one_from_being_dropped_first():
+    items = [{"claim": c, "facet": "Health", "importance": imp, "pattern": "cause_effect", "visual": "moon", **extra}
+             for c, imp, extra in zip(SENTENCES, (0.8, 0.3, 0.9, 0.2, 0.6, 0.5, 0.7),
+                                      ({}, {}, {"needs_previous": True}, {}, {}, {"needs_previous": True}, {"needs_previous": True}))]
+    res = R.read_input("sleep video", REFERENCE, FakeLLM(json.dumps({"scenes": items})))
+    imp = [c.importance for c in res.claims]
+    assert imp[1] > imp[2] and imp[4] > imp[5] > imp[6]                    # a chain: 4 <- 5 <- 6
+    assert imp[0] == 0.8 and imp[3] == 0.2                                            # the others are untouched
+    assert min(imp) == imp[3]                                                          # so the first one dropped stands alone
+
+
+def test_the_prompt_asks_the_model_to_flag_claims_that_lean_on_the_previous_one():
+    assert "needs_previous" in R.SYSTEM
