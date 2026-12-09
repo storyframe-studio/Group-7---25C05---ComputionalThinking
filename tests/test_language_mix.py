@@ -59,6 +59,12 @@ def test_mixed_material_blocks_step_1_with_one_clear_message():
     assert "2 sentence(s) in English and 1 in Vietnamese" in mix[0]["text"]
 
 
+def test_the_message_shows_the_mixed_sentence():
+    bad = "Why does lạm phát happen"
+    msgs = _validate(topic=bad, reference="")
+    assert bad in next(m for m in msgs if m["title"] == "Please use one language only")["text"]
+
+
 def test_question_in_one_language_and_material_in_another_is_reported():
     msgs = _validate(topic="Tại sao giá cả cứ tăng mãi như vậy trong nền kinh tế?", reference=f"{EN} {EN2}", claims_text=[EN, EN2])
     assert [m["level"] for m in msgs if m["title"] == "Please use one language only"] == ["err"]
@@ -104,3 +110,8 @@ def test_a_single_language_pack_still_runs():
     r = run_pipeline(Request(topic="Make a 90-second infographic video about sleep"), get_sample_claims("sleep"),
                      voice=builtin_library().get("en-aria"), voice_speed=1.0)
     assert r.status != PipelineStatus.VOICE_LANGUAGE_MISMATCH
+
+
+def test_english_sentence_quoting_vietnamese_terms_is_not_mixed():
+    text = "He wrote Truyện Kiều in chữ Nôm, a verse novel, and lived near the đồng bằng of the Hồng river all his life."
+    assert unit_language(text) != "mixed" and mix_level(language_mix([text, EN])) != "err"

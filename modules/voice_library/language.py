@@ -54,6 +54,7 @@ def detect_language(text: str) -> Optional[str]:
 _EN_WORDS = frozenset("the of and is are was were that for with by from this it when which what why how does not will have has or "
                       "than then they their there would should could more most been into about also but his her its who these those "
                       "all any each some such very".split())
+MIXED_VI_SHARE, MIXED_EN_SHARE = 0.2, 0.1   # a sentence is "mixed" only when Vietnamese and English words are both this share of it
 MIX_MINORITY_SHARE = 0.25    # the other language is this share of the sentences (or 2+ sentences): an error, not a warning
 UNKNOWN_ASCII_SHARE = 0.2    # a sentence with this share of Vietnamese-ASCII words may be unmarked Vietnamese: not counted as English
 
@@ -69,9 +70,10 @@ def unit_language(text: str) -> Optional[str]:
     words = [t for t in text.split() if any(ch.isalpha() for ch in t)]
     if len(words) < 3:
         return None
-    if sum(_is_lower_marked(w) for w in words) >= 2 and sum(_clean(w) in _EN_WORDS for w in words) >= 2:
-        return "mixed"
-    if sum(_is_lower_marked(w) for w in words) / len(words) >= VI_TOKEN_SHARE:
+    vi_words, en_words = sum(_is_lower_marked(w) for w in words), sum(_clean(w) in _EN_WORDS for w in words)
+    if vi_words >= 2 and en_words >= 2 and vi_words / len(words) >= MIXED_VI_SHARE and en_words / len(words) >= MIXED_EN_SHARE:
+        return "mixed"             # both sides are a real part of the sentence: an English sentence quoting "chữ Nôm" is not
+    if vi_words / len(words) >= VI_TOKEN_SHARE:
         return "vi"
     if sum(_has_vietnamese_letter(w) for w in words) / len(words) >= VI_TOKEN_SHARE:
         return None                                  # capitalised Vietnamese (a title, a list of names): cannot tell
@@ -88,6 +90,11 @@ def language_mix(sentences) -> dict:
         if lang:
             counts[lang] += 1
     return counts
+
+
+def first_mixed(sentences) -> Optional[str]:
+    """The first sentence that has both languages inside, to show the user where the problem is."""
+    return next((s for s in sentences if unit_language(s) == "mixed"), None)
 
 
 def mix_level(counts: dict) -> Optional[str]:
