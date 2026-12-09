@@ -30,7 +30,7 @@ from modules.router.intent_parser import parse_intent_v3
 from modules.router.router import Request, RouteDecision, RouteStatus, route
 from modules.scene_segmenter.segmenter import Claim, SegParams, Selection, build_scenes, select_claims
 from modules.timeline_assembler.assembler import assemble, scene_audio_durations
-from modules.voice_library.language import detect_language
+from modules.voice_library.language import detect_language, language_mix, mix_level
 from modules.voice_library.library import LANGUAGES, VoiceProfile
 from modules.voice_segmenter.segmenter import (VoiceParams, VoiceSegmentation, in_band,
                                                segment_voices, split_sentences)
@@ -175,6 +175,12 @@ def run_pipeline(request: Request, claims: Sequence[Claim], *,
 
     # Voice choice: an English voice must not read Vietnamese narration (or the other way round).
     if voice is not None:
+        counts = language_mix(c.text for c in claims)      # backstop for callers that skip the UI check: one voice, one language
+        if mix_level(counts) == "err":
+            return stop(res, Stage.VOICE, PipelineStatus.VOICE_LANGUAGE_MISMATCH,
+                         f"narration mixes languages: {counts}",
+                         ["The narration mixes Vietnamese and English, but one voice reads one language. "
+                          "Write the claims in a single language."])
         spoken = detect_language(" ".join(c.text for c in claims))
         if spoken is not None and spoken != voice.language:
             return stop(res, Stage.VOICE, PipelineStatus.VOICE_LANGUAGE_MISMATCH,

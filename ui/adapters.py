@@ -14,6 +14,8 @@ import time
 from typing import Any, Optional, Sequence
 
 from modules.pipeline.ui_helpers import CUTOUT_LABELS
+from modules.voice_library.language import language_mix, mix_level
+from modules.voice_segmenter.segmenter import split_sentences
 
 MAX_WORDS = 1500          # same limit as the Router (modules/router/router.py: MAX_INPUT_WORDS)
 
@@ -270,6 +272,25 @@ class LiveStages:
 
 
 # ----------------------------------------------------------------------------------- input validation
+_LANG_NAME = {"vi": "Vietnamese", "en": "English"}      # the UI is in English (library.LANGUAGES holds the native names)
+
+
+def language_mix_message(counts: dict) -> tuple[str, str]:
+    """(title, text) for a question + material that mix Vietnamese and English. One video has one voice, so the user is
+    asked to write in one language; nothing is translated or cut for them."""
+    names = _LANG_NAME
+    major, minor = sorted(names, key=lambda k: -counts[k])
+    if counts["mixed"]:
+        found = f"{counts['mixed']} sentence(s) with both languages inside"
+        if counts[minor]:
+            found += f", {counts[major]} in {names[major]} and {counts[minor]} in {names[minor]}"
+    else:
+        found = f"{counts[major]} sentence(s) in {names[major]} and {counts[minor]} in {names[minor]}"
+    return ("Please use one language only",
+            f"Your question and material mix Vietnamese and English ({found}). The video is read by one voice in one language, "
+            f"so write everything in {names[major]} or everything in {names[minor]}. Names and terms such as “AI” are fine.")
+
+
 def validate_inputs(*, topic: str, instructions: str, reference: str, source: str, claims_text: Sequence[str],
                     voice_language: str, ffmpeg_ok: bool, upload_error: str = "", online_ok: bool = True,
                     engine_kind: str = "silent", detected_language=None, ai_reads: bool = False,
@@ -299,6 +320,16 @@ def validate_inputs(*, topic: str, instructions: str, reference: str, source: st
                                                    "press “Research this topic with AI” to let the AI write it, or pick a demo template.")
         elif not claims_text:
             add("err", "No usable sentences found", "Sentences of 8–24 words become the claims. Use full sentences, not a list of keywords.")
+    if source == "text":                                   # demo packs are written in one language
+        counts = language_mix(split_sentences(topic) + split_sentences(reference))
+        level = mix_level(counts)
+        if level == "err":
+            add("err", *language_mix_message(counts))
+        elif level == "warn":
+            lone = "vi" if counts["vi"] < counts["en"] else "en"
+            add("warn", "One sentence is in another language",
+                f"One sentence looks {_LANG_NAME[lone]} while the rest is {_LANG_NAME['en' if lone == 'vi' else 'vi']}; the voice may read "
+                "it badly. If it is not a quote or a name, write it in the same language.")
     if claims_text and detected_language and detected_language != voice_language:
         add("err", "The voice does not match the narration language",
             f"The content looks like “{detected_language}” but the selected voice speaks “{voice_language}”. Switch the narration language or the voice.")
